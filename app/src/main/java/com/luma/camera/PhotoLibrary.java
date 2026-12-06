@@ -4,6 +4,7 @@ import android.content.*;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.MediaStore;
+import androidx.exifinterface.media.ExifInterface;
 import java.io.*;
 import java.util.*;
 import java.util.regex.*;
@@ -92,6 +93,15 @@ final class PhotoLibrary {
         } catch (IOException | RuntimeException ignored) {
         }
       }
+      if (metadata == null && "image/jpeg".equals(file.mime)) {
+        try (InputStream in = context.getContentResolver().openInputStream(file.uri)) {
+          if (in != null)
+            metadata =
+                PhotoMetadata.decode(
+                    new ExifInterface(in).getAttribute(ExifInterface.TAG_USER_COMMENT));
+        } catch (IOException | RuntimeException ignored) {
+        }
+      }
       if (metadata != null) {
         known.put(file.uri.toString(), metadata);
         if (!metadata.kind.equals("original")) pairs.put(stamp(file.name), metadata);
@@ -108,9 +118,10 @@ final class PhotoLibrary {
         }
         if (metadata == null) {
           Recipe recipe = null;
-          if (file.name.endsWith(".png"))
+          if (file.name.endsWith(".png") || file.name.endsWith(".jpg"))
             for (Recipe r : recipes)
-              if (file.name.endsWith("_" + r.id.replaceAll("[^a-zA-Z0-9]", "") + ".png")) {
+              if (file.name.endsWith("_" + r.id.replaceAll("[^a-zA-Z0-9]", "") + ".png")
+                  || file.name.endsWith("_" + r.id.replaceAll("[^a-zA-Z0-9]", "") + ".jpg")) {
                 recipe = r;
                 break;
               }

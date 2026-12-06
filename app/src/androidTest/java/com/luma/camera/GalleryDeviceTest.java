@@ -17,12 +17,22 @@ import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
 /** Uses only synthetic test pictures. Existing user photographs are never modified. */
 public class GalleryDeviceTest {
   private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
   private final Context context = instrumentation.getTargetContext();
+  private PhotoFormat previousFormat;
+
+  @Before
+  public void useLosslessFormatForPixelAssertions() {
+    RecipeStore store = new RecipeStore(context);
+    previousFormat = store.photoFormat();
+    store.photoFormat(PhotoFormat.PNG);
+  }
+
   private final List<Uri> created = new ArrayList<>();
   private final Recipe recipe =
       new Recipe(
@@ -82,6 +92,7 @@ public class GalleryDeviceTest {
 
   @After
   public void cleanup() {
+    if (previousFormat != null) new RecipeStore(context).photoFormat(previousFormat);
     try {
       for (PhotoLibrary.Photo photo : new PhotoLibrary(context).load())
         if (photo.metadata().recipe.id.equals(recipe.id) && !created.contains(photo.uri()))

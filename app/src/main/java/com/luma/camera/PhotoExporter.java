@@ -9,7 +9,7 @@ import java.io.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
-/** Full-resolution export with adaptive decoding and lossless, parallel developing. */
+/** Full-resolution export with adaptive decoding and streaming PNG/JPG output. */
 public final class PhotoExporter {
   public interface Progress {
     void update(String message);
@@ -24,6 +24,12 @@ public final class PhotoExporter {
   }
 
   public Result export(File jpeg, Recipe recipe, boolean keepOriginal, Progress progress)
+      throws Exception {
+    return export(jpeg, recipe, keepOriginal, new RecipeStore(context).photoFormat(), progress);
+  }
+
+  public Result export(
+      File jpeg, Recipe recipe, boolean keepOriginal, PhotoFormat format, Progress progress)
       throws Exception {
     String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date());
     // The source is published first. A failed render must never lose the captured photograph.
@@ -46,32 +52,32 @@ public final class PhotoExporter {
       int oh = Orientation.swapsAxes(orientation) ? bounds.outWidth : bounds.outHeight;
       filtered =
           insert(
-              "LUMA_" + stamp + "_" + recipe.id.replaceAll("[^a-zA-Z0-9]", "") + ".png",
-              "image/png",
+              "LUMA_" + stamp + "_" + recipe.id.replaceAll("[^a-zA-Z0-9]", "") + format.extension,
+              format.mime,
               ow,
               oh);
+      PhotoMetadata photoMetadata =
+          new PhotoMetadata(recipe, "photo", "", original.toString(), originalMetadata.capturedAt);
       String metadata =
-          "Luma Camera · "
-              + recipe.name
-              + "\n"
-              + recipe.toJson()
+          photoMetadata.encode()
               + "\nISO: "
               + exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS)
               + "; exposure: "
               + exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME);
       try (OutputStream out = requireOutput(filtered)) {
-        PhotoDeveloping.render(jpeg, recipe, out, metadata, progress, true);
+        PhotoDeveloping.render(jpeg, recipe, out, metadata, progress, true, format);
       }
+      if (format == PhotoFormat.JPG)
+        JpegMetadata.write(context, filtered, exif, photoMetadata, ow, oh);
       finish(filtered);
-      register(
-          filtered,
-          new PhotoMetadata(recipe, "photo", "", original.toString(), originalMetadata.capturedAt));
+      register(filtered, photoMetadata);
       if (!keepOriginal) {
         try {
           context.getContentResolver().delete(original, null, null);
           original = null;
         } catch (RuntimeException e) {
-          // Publishing succeeded; an original-cleanup error must not remove the finished PNG.
+          // Publishing succeeded; an original-cleanup error must not remove the finished
+          // photograph.
           return new Result(
               filtered,
               original,
@@ -150,7 +156,8 @@ public final class PhotoExporter {
       values.put(MediaStore.Images.Media.DESCRIPTION, metadata.encode());
       context.getContentResolver().update(uri, values, null, null);
     } catch (RuntimeException e) {
-      android.util.Log.w("LumaGallery", "Recipe remains available in the local index and PNG", e);
+      android.util.Log.w(
+          "LumaGallery", "Recipe remains available in the local index and image metadata", e);
     }
   }
 }

@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.zip.*;
 
 /** Lossless RGB PNG encoder with bounded batches to amortize zlib and storage calls. */
-public final class PngWriter implements Closeable {
+public final class PngWriter implements RgbWriter {
   private final DataOutputStream output;
   private final Deflater deflater = new Deflater(3);
   private final byte[] compressed = new byte[65536], row;

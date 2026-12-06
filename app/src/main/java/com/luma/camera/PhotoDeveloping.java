@@ -16,6 +16,18 @@ final class PhotoDeveloping {
       PhotoExporter.Progress progress,
       boolean fast)
       throws Exception {
+    render(jpeg, recipe, output, metadata, progress, fast, PhotoFormat.PNG);
+  }
+
+  static void render(
+      File jpeg,
+      Recipe recipe,
+      OutputStream output,
+      String metadata,
+      PhotoExporter.Progress progress,
+      boolean fast,
+      PhotoFormat format)
+      throws Exception {
     int orientation =
         new ExifInterface(jpeg.getAbsolutePath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
     BitmapFactory.Options options = new BitmapFactory.Options();
@@ -46,7 +58,7 @@ final class PhotoDeveloping {
       if (workers > 1) pool = Executors.newFixedThreadPool(workers);
       FilmColor color = new FilmColor(recipe);
       int[] row = new int[width];
-      try (PngWriter png = new PngWriter(output, width, height, metadata)) {
+      try (RgbWriter png = RgbWriter.create(output, width, height, metadata, format)) {
         for (int y0 = 0; y0 < height; y0 += blockRows) {
           int count = Math.min(blockRows, height - y0);
           int ax = Orientation.sourceX(0, y0, sw, sh, orientation);

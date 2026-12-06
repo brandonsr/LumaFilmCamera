@@ -1128,9 +1128,49 @@ public final class MainActivity extends androidx.activity.ComponentActivity
     page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     Ui.gap(content, 12);
     content.addView(Ui.text(this, "CAPTURA", 11, Ui.ACCENT));
-    TextView quality = Ui.text(this, "Resolución máxima · PNG sin pérdida", 15, Ui.TEXT);
+    TextView quality = Ui.text(this, "Formato de guardado", 15, Ui.TEXT);
     quality.setPadding(0, dp(12), 0, dp(12));
     content.addView(quality);
+    LinearLayout formats = Ui.row(this);
+    TextView png = Ui.chip(this, "PNG", store.photoFormat() == PhotoFormat.PNG, () -> {});
+    TextView jpg = Ui.chip(this, "JPG", store.photoFormat() == PhotoFormat.JPG, () -> {});
+    png.setTag("format-PNG");
+    jpg.setTag("format-JPG");
+    TextView formatHint = Ui.text(this, "", 13, Ui.MUTED);
+    formatHint.setPadding(0, dp(10), 0, dp(12));
+    Runnable refreshFormat =
+        () -> {
+          PhotoFormat format = store.photoFormat();
+          Ui.select(png, format == PhotoFormat.PNG);
+          Ui.select(jpg, format == PhotoFormat.JPG);
+          formatHint.setText(
+              format == PhotoFormat.PNG
+                  ? "Sin pérdida al guardar · archivos más grandes. Ideal para seguir editando."
+                  : "Calidad alta · menos espacio. Ideal para uso diario y compartir; añade"
+                      + " compresión con pérdida.");
+        };
+    png.setOnClickListener(
+        v -> {
+          store.photoFormat(PhotoFormat.PNG);
+          refreshFormat.run();
+        });
+    jpg.setOnClickListener(
+        v -> {
+          store.photoFormat(PhotoFormat.JPG);
+          refreshFormat.run();
+        });
+    Ui.weight(formats, png);
+    Ui.weight(formats, jpg);
+    content.addView(formats);
+    refreshFormat.run();
+    content.addView(formatHint);
+    content.addView(
+        Ui.text(
+            this,
+            "Ambos conservan la resolución completa. Se aplica a recetas y copias con marco.",
+            12,
+            Ui.MUTED));
+    Ui.gap(content, 8);
     Switch keep = new Switch(this);
     keep.setText("Guardar original JPEG");
     keep.setTextColor(Ui.TEXT);
@@ -1147,10 +1187,17 @@ public final class MainActivity extends androidx.activity.ComponentActivity
                 Ui.info(
                     this,
                     "Tus archivos",
-                    "La receta se guarda en PNG sin pérdida a la resolución máxima del lente. El"
-                        + " JPEG original conserva los metadatos de cámara. Las fotos se guardan en"
-                        + " Pictures/Luma. Una vista previa más pequeña no reduce el archivo"
-                        + " capturado.")));
+                    "PNG conserva los píxeles revelados sin añadir compresión con pérdida. Elige"
+                        + " PNG para archivar o seguir editando; suele ocupar más espacio.\n\n"
+                        + "JPG se guarda con calidad 97 y color 4:4:4: ocupa menos y es práctico"
+                        + " para compartir, aunque puede perder algo de detalle por compresión.\n\n"
+                        + "Ambos mantienen las dimensiones completas y la receta registrada. Las"
+                        + " copias con marco usan el mismo formato. El tamaño depende de la"
+                        + " foto.\n\n"
+                        + "El JPEG original del teléfono conserva los metadatos del fabricante. El"
+                        + " modo Natural guarda ese JPEG directamente. Cambiar el formato no"
+                        + " convierte las fotos anteriores. Los archivos se guardan en"
+                        + " Pictures/Luma.")));
     Ui.gap(content, 24);
     content.addView(Ui.text(this, "CÁMARAS", 11, Ui.ACCENT));
     Ui.gap(content, 10);
@@ -1194,7 +1241,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity
                     "Luma Camera",
                     "Proyecto independiente de Fujifilm y Fuji X Weekly. Las recetas son"
                         + " emulaciones visuales. Las páginas e imágenes de la fuente pertenecen a"
-                        + " sus autores.")));
+                        + " sus autores.\n\n"
+                        + "JPEG: libjpeg-turbo. This software is based in part on the work of the"
+                        + " Independent JPEG Group.")));
     Ui.gap(content, 20);
     File[] recoverable =
         getCacheDir()

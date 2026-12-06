@@ -57,6 +57,18 @@ public final class RecipeStore {
     prefs.edit().putString("selected", id).apply();
   }
 
+  public PhotoFormat photoFormat() {
+    try {
+      return PhotoFormat.valueOf(prefs.getString("photoFormat", "PNG"));
+    } catch (IllegalArgumentException e) {
+      return PhotoFormat.PNG;
+    }
+  }
+
+  public void photoFormat(PhotoFormat format) {
+    prefs.edit().putString("photoFormat", format.name()).apply();
+  }
+
   public boolean keepOriginal() {
     return prefs.getBoolean("keepOriginal", true);
   }

@@ -1,11 +1,11 @@
 # Luma Camera · Android
 
-Aplicación nativa de cámara en **Java 17 / Camera2 / OpenGL ES 2.0**, lista para abrir como proyecto Gradle en Android Studio. Android **10 o posterior**. La interfaz está en español. La versión **1.4.0** simplifica la experiencia de cámara, recetas y galería: mantiene el encabezado principal, reduce el texto permanente y da más espacio a las imágenes. Conserva el motor de color y las mejoras de captura de **1.3.0**, exposición e ISO por receta, lentes, retrato nativo y marcos.
+Aplicación nativa de cámara en **Java 17 / Camera2 / OpenGL ES 2.0**, lista para abrir como proyecto Gradle en Android Studio. Android **10 o posterior**. La interfaz está en español. La versión **1.4.1** añade PNG/JPG seleccionable en Ajustes, con una explicación para escoger. La versión **1.4.0** simplifica la experiencia de cámara, recetas y galería: mantiene el encabezado principal, reduce el texto permanente y da más espacio a las imágenes. Conserva el motor de color y las mejoras de captura de **1.3.0**, exposición e ISO por receta, lentes, retrato nativo y marcos.
 
 ## Abrir y ejecutar
 
 1. En Android Studio, selecciona **Open** y abre esta carpeta (`CameraApp`).
-2. Usa **JDK 17** como Gradle JDK. Instala Android SDK Platform **36** y Build Tools **35.0.0** si Studio lo solicita.
+2. Usa **JDK 17** como Gradle JDK. Instala Android SDK Platform **36**, Build Tools **35.0.0**, **NDK 27.2.12479018** y **CMake 3.22.1** desde SDK Manager si Studio lo solicita.
 3. Espera la sincronización Gradle y ejecuta la configuración del módulo **app** en un teléfono Android. La primera sincronización requiere internet.
 4. Concede el permiso de cámara. Las fotos se guardan en **Pictures/Luma**, visibles en la galería del teléfono. No se solicita acceso general al almacenamiento.
 
@@ -55,8 +55,8 @@ El puerto de conexión puede ser distinto del puerto del diálogo de vinculació
 - Selección de cámaras frontales, traseras, cámaras lógicas y sus rutas físicas anunciadas por Camera2. Las cámaras públicas se abren directamente, aunque también pertenezcan a una cámara lógica; solo los módulos sin acceso público usan rutas físicas. Estas rutas reintentan con un flujo lógico auxiliar si el fabricante rechaza la sesión aislada. El enfoque se elige entre los modos del módulo, incluidos los lentes de foco fijo, y se aplican controles físicos cuando el fabricante los expone. La etiqueta muestra la focal real en milímetros, sin inventar factores de zoom. La vista previa solo se marca lista después de recibir un resultado real de captura.
 - Retrato mediante la extensión **Bokeh** del fabricante en Android 12 o posterior, disponible por cámara y con su mayor tamaño JPEG anunciado. El desenfoque se genera en el teléfono y después se aplica la receta.
 - Captura JPEG al mayor tamaño que anuncia cada lente: lista estándar, tamaños de alta resolución y mapa de sensor de máxima resolución en Android 12+. Para evitar límites por combinación de streams, el disparo utiliza una sesión dedicada de JPEG; la vista previa se interrumpe brevemente y vuelve después. Tras una captura manual por una ruta física, se cierra y reabre el dispositivo de cámara para restablecer la vista previa; el disparador espera a que estén listos tanto la cámara como el guardado.
-- JPEG original a calidad solicitada 100, sin redimensionado, con los metadatos del fabricante. La copia con receta se exporta como **PNG RGB sin pérdida**, conservando todos los píxeles. No es una captura de pantalla de la vista previa.
-- Revelado paralelo con hasta cuatro trabajadores. Decodificación completa una sola vez cuando cabe dentro del presupuesto de memoria; franjas mayores y acotadas para imágenes grandes. Nunca se reduce la resolución. Se mantienen el grano determinista y la compresión PNG sin pérdida; escritura agrupada para reducir llamadas a zlib y al almacenamiento. Corrección física de las ocho orientaciones EXIF, incluidas las reflejadas. La receta y su URL quedan en un bloque de texto UTF-8 del PNG. El PNG no conserva todo el EXIF original; para ello se guarda el JPEG.
+- JPEG original a calidad solicitada 100, sin redimensionado, con los metadatos del fabricante. La copia con receta se exporta como **PNG RGB sin pérdida o JPG calidad 97 / 4:4:4**, según Ajustes, conservando las dimensiones completas. No es una captura de pantalla de la vista previa.
+- Revelado paralelo con hasta cuatro trabajadores. Decodificación completa una sola vez cuando cabe dentro del presupuesto de memoria; franjas mayores y acotadas para imágenes grandes. Nunca se reduce la resolución. Se mantiene el grano determinista; PNG usa compresión sin pérdida y JPG compresión con pérdida de calidad alta; escritura agrupada para reducir llamadas a zlib y al almacenamiento. Corrección física de las ocho orientaciones EXIF, incluidas las reflejadas. La receta y su URL quedan en un bloque de texto UTF-8 del PNG. El PNG no conserva todo el EXIF original; el JPG revelado conserva los principales valores de exposición y cámara y la orientación normalizada. Para conservar todos los metadatos del fabricante, guarda el JPEG original.
 - Biblioteca sin conexión con seis perfiles iniciales (incluido color original), búsqueda, filtros y recetas personales persistentes. Las ilustraciones iniciales son originales, generadas con Canvas y etiquetadas como tales.
 - Navegador integrado de **[Fuji X Weekly](https://fujixweekly.com/recipes/)** con sus recetas, fotografías y créditos en la página original. Abre un artículo, pulsa **Importar esta receta**, revisa sus parámetros, guarda y selecciona **Aplicar y abrir cámara**. La importación es iniciada por el usuario; no hay rastreo masivo ni catálogo ajeno empaquetado.
 - Imagen de referencia de la página importada, cuando su metadato Open Graph está disponible. Las imágenes de la fuente requieren conexión; los valores de recetas guardadas funcionan sin conexión.
@@ -64,7 +64,7 @@ El puerto de conexión puede ser distinto del puerto del diálogo de vinculació
 - Si falla el revelado, se conserva y muestra el JPEG original. Si falla la publicación en la galería, el archivo permanece en caché y puede recuperarse desde Ajustes mientras el sistema no borre esa caché.
 - Galería dentro de la app, con álbumes por receta y vista de todas las imágenes de Luma. Distingue originales JPEG, fotos con receta y copias con marco.
 - Visor interno con zoom mediante pellizco, doble toque, desplazamiento, navegación entre fotos y opción de compartir.
-- Ocho marcos originales de estilo vintage e instantánea, con ancho ajustable y texto y fecha opcionales en los diseños de instantánea. Cada exportación crea una copia PNG sin pérdida, ampliando el lienzo sin recortar ni reducir los píxeles de la fotografía.
+- Ocho marcos originales de estilo vintage e instantánea, con ancho ajustable y texto y fecha opcionales en los diseños de instantánea. Cada exportación crea una copia en el formato elegido en Ajustes, ampliando el lienzo sin recortar ni reducir la resolución de la fotografía. PNG conserva los píxeles sin pérdida; JPG añade compresión de calidad alta.
 
 ### Interfaz en 1.4.0
 
@@ -85,6 +85,16 @@ El puerto de conexión puede ser distinto del puerto del diálogo de vinculació
 
 Los controles de [realce y corrección de Camera2](https://developer.android.com/reference/android/hardware/camera2/CaptureRequest) dependen del fabricante; la [sugerencia de mipmaps](https://developer.android.com/reference/android/graphics/Bitmap#setHasMipMap(boolean)) puede ser ignorada por el renderizador. Estas medidas buscan reducir los artefactos descritos; la evaluación visual frente a las fotografías problemáticas del usuario sigue pendiente. No reconstruyen detalle perdido ni modifican fotografías anteriores.
 
+## Formato de guardado (1.4.1)
+
+**Ajustes → Formato de guardado** permite elegir PNG o JPG y muestra una explicación breve según la selección. PNG es el valor inicial y evita otra compresión con pérdida después de revelar; conviene para archivar o editar. JPG usa calidad 97 y color 4:4:4 para conservar la resolución de color en bordes; conviene para compartir y ahorrar espacio, con una pequeña pérdida de detalle por compresión. Ningún formato reduce las dimensiones. La elección persiste y se aplica a nuevas fotos con receta y copias con marco. Natural sigue guardando directamente el JPEG del fabricante.
+
+El códec JPG usa la API incremental de [libjpeg-turbo 3.1.3](https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/3.1.3), con DCT entero y sin optimización Huffman ni modo progresivo que puedan requerir memoria proporcional a toda la imagen. Java envía lotes de 16 filas y el destino escribe bloques de 64 KiB. Comparte el revelado por regiones existente; no convierte un PNG intermedio ni crea un bitmap completo de salida. La fuente de libjpeg-turbo está fijada por SHA-256 en el repositorio y se compila para los cuatro ABI Android con NDK/CMake. La biblioteca nativa se alinea a páginas de 16 KiB.
+
+La receta queda también en EXIF UserComment del JPG y puede recuperarse sin el índice local. Se normaliza la orientación porque los píxeles ya están girados y se copian los principales valores de cámara/exposición del original. El original conserva todos los metadatos del fabricante si se mantiene activado **Guardar original JPEG**. Un fallo de revelado o escritura conserva el original; no se cambia silenciosamente de resolución. Cambiar el ajuste no transforma archivos existentes.
+
+This software is based in part on the work of the Independent JPEG Group. Los avisos completos de libjpeg-turbo se incluyen como assets en el APK y en el archivo fuente distribuido.
+
 ## Galería y marcos
 
 1. Pulsa **Galería** en la cámara. Selecciona un álbum en **Por receta** o usa **Todas las fotos**.
@@ -104,9 +114,9 @@ Los controles de [realce y corrección de Camera2](https://developer.android.com
 | Borde de laboratorio | Margen fino con doble borde |
 | Película 35 mm | Borde negro, perforaciones y numeración de película |
 
-Los diseños se dibujan en la app y no utilizan recursos de Snapseed o Polaroid. La vista previa y la exportación comparten el mismo renderizador. El PNG final conserva las dimensiones de la imagen dentro del marco; sus dimensiones totales aumentan según el borde elegido. El guardado se realiza por franjas para limitar el uso de memoria. Mantén la app abierta hasta terminar.
+Los diseños se dibujan en la app y no utilizan recursos de Snapseed o Polaroid. La vista previa y la exportación comparten el mismo renderizador. El archivo final conserva las dimensiones de la imagen dentro del marco; sus dimensiones totales aumentan según el borde elegido. El guardado se realiza por franjas para limitar el uso de memoria. Mantén la app abierta hasta terminar.
 
-La galería muestra las fotos creadas por Luma en `Pictures/Luma`, sin solicitar acceso general a las fotos del teléfono. La receta se conserva como una instantánea de sus ajustes en el índice local, y también en los metadatos de los PNG y en MediaStore cuando está disponible. Borrar o modificar una receta de la biblioteca no elimina la información de las fotos anteriores.
+La galería muestra las fotos creadas por Luma en `Pictures/Luma`, sin solicitar acceso general a las fotos del teléfono. La receta se conserva como una instantánea de sus ajustes en el índice local, y también en el texto del PNG o el EXIF UserComment del JPG y en MediaStore cuando está disponible. Borrar o modificar una receta de la biblioteca no elimina la información de las fotos anteriores.
 
 En fotos de versiones anteriores se intenta recuperar la receta desde los metadatos del PNG y asociar el JPEG original mediante su nombre de captura. Cuando no hay información suficiente, la imagen aparece en **Sin receta registrada**. Las imágenes de referencia de Fuji X Weekly no forman parte de esta galería. Los archivos eliminados desde otra aplicación dejan de aparecer al volver a abrirla.
 
@@ -156,9 +166,12 @@ La importación lee el DOM visible de una página HTTPS de Fuji X Weekly y propo
 | `NativePortrait.java` | Capacidades Bokeh por cámara, sesiones de retrato nativo y captura JPEG al máximo del modo |
 | `FilmPreview.java` | Vista previa OES, transformación de orientación y LUT de color en GPU |
 | `CameraOrientation.java` | Compensación del giro de pantalla sin duplicar la transformación de Camera2 y cálculo de orientación del JPEG |
-| `Orientation.java` | Mapeo de las ocho orientaciones EXIF para exportar los píxeles del PNG en posición correcta |
+| `Orientation.java` | Mapeo de las ocho orientaciones EXIF para exportar los píxeles en posición correcta |
 | `FilmColor.java` | Perfiles, LUT 3D interpolada y grano compartidos por GPU y CPU |
 | `PhotoExporter.java` / `PhotoDeveloping.java` | MediaStore, recuperación del original, decodificación adaptativa, color paralelo y orientación |
+| `PhotoFormat.java` / `RgbWriter.java` | Preferencia de formato y escritura incremental compartida por revelado y marcos |
+| `JpegWriter.java` / `cpp/jpeg_writer.c` | JNI de libjpeg-turbo: calidad 97, 4:4:4, DCT entero y memoria acotada a filas, sin redimensionar |
+| `JpegMetadata.java` | EXIF normalizado, exposición e instantánea de receta en JSON ASCII escapado para preservar Unicode |
 | `PngWriter.java` | Codificador PNG incremental RGB sin pérdida, CRC y metadatos UTF-8 |
 | `RecipeBrowserActivity.java` / `RecipeParser.java` | Navegación por la fuente e importación explícita |
 | `RecipeStore.java` | Persistencia local de recetas y preferencias |
@@ -172,6 +185,12 @@ La importación lee el DOM visible de una página HTTPS de Fuji X Weekly y propo
 | `GalleryImages.java` / `ZoomPhotoView.java` / `FramePreviewView.java` | Carga de vistas previas, caché de imágenes, zoom y previsualización de marcos |
 
 ## Verificación
+
+**Versión 1.4.1, 6 de diciembre de 2026:** instalada por Wi-Fi en el Samsung SM-S931B (SDK 37). Compilación de las cuatro ABI nativas, app y pruebas correcta; **32 pruebas JVM aprobadas**, Lint **0 errores / 41 advertencias** y **12 pruebas instrumentales aprobadas en 43.857 s** (`PhotoFormatDeviceTest`, `DevelopingDeviceTest`, `GalleryDeviceTest` y `CaptureFlowDeviceTest`). APK firmado verificado, alineación ZIP/ELF de 16 KiB comprobada y SHA-256 instalado igual al generado.
+
+Las cinco pruebas nuevas verifican selector y explicación en Ajustes; JPG con dimensiones impares y las ocho orientaciones EXIF, idéntico entre rutas adaptativa y acotada, color 4:4:4 y error medio por canal inferior a 2.5/255 frente al revelado sin pérdida; publicación PNG/JPG y copias con marco, EXIF ISO/tiempo, recuperación de receta Unicode sin índice/Description; exportación incremental de **8193 × 6145 (50.3 MP)**; y propagación de imágenes incompletas/fallos del destino. En la prueba sintética de 50.3 MP, solo el codificador JPG tardó **304 ms**, con crecimiento observado del heap nativo de **356 208 bytes** y archivo de **1 838 728 bytes**. No incluye captura, filtro de receta, escritura EXIF ni publicación y no representa el tamaño o tiempo de una escena real.
+
+`CaptureFlowDeviceTest` ahora aplica una receta de color real y hace un disparo PNG y otro JPG en cada modo, Foto y Retrato. Comprueba que el resultado es una foto revelada, no el original de recuperación, y que vuelve a habilitarse el disparador. Se revisó visualmente Ajustes. Las preferencias se restablecieron y las fotos de prueba se eliminaron. La primera ejecución detectó un borrado duplicado en la limpieza de la prueba nueva; se corrigió usando un conjunto de URI y las doce pruebas pasaron juntas al repetir. El código de exportación no requirió cambios tras esas pruebas.
 
 **Versión 1.4.0, 6 de diciembre de 2026:** instalada por Wi-Fi en el Samsung SM-S931B. Compilación de app y pruebas correcta, **32 pruebas JVM aprobadas**, Lint con **0 errores / 41 advertencias** y **7 pruebas instrumentales aprobadas en 28.349 s** (`UiFlowDeviceTest`, `RotationDeviceTest`, `GalleryDeviceTest` y `CaptureFlowDeviceTest`). Se revisaron ocho capturas de pantalla y se verificó que el APK instalado coincide con el generado. Las mediciones y pruebas de 1.3.0 que siguen corresponden al motor de color y la captura anterior.
 

@@ -23,6 +23,7 @@ final class FrameExporter {
       String date,
       PhotoExporter.Progress progress)
       throws IOException {
+    PhotoFormat format = new RecipeStore(context).photoFormat();
     Uri output = null;
     try (UprightRegionReader image = new UprightRegionReader(context, source.uri())) {
       FrameStyle.Layout layout = style.layout(image.width, image.height, amount);
@@ -34,10 +35,11 @@ final class FrameExporter {
               source.uri().toString(),
               source.metadata().capturedAt > 0 ? source.metadata().capturedAt : source.added());
       String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date());
-      String name = "LUMA_" + stamp + "_frame_" + style.name().toLowerCase(Locale.ROOT) + ".png";
+      String name =
+          "LUMA_" + stamp + "_frame_" + style.name().toLowerCase(Locale.ROOT) + format.extension;
       ContentValues values = new ContentValues();
       values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
-      values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+      values.put(MediaStore.Images.Media.MIME_TYPE, format.mime);
       values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Luma");
       values.put(MediaStore.Images.Media.IS_PENDING, 1);
       values.put(MediaStore.Images.Media.WIDTH, layout.width());
@@ -49,8 +51,9 @@ final class FrameExporter {
       OutputStream stream = context.getContentResolver().openOutputStream(output);
       if (stream == null) throw new IOException("No se pudo guardar la copia");
       FrameRenderer renderer = new FrameRenderer();
-      try (PngWriter png =
-          new PngWriter(stream, layout.width(), layout.height(), metadata.encode())) {
+      try (OutputStream owned = stream;
+          RgbWriter png =
+              RgbWriter.create(owned, layout.width(), layout.height(), metadata.encode(), format)) {
         int[] row = new int[layout.width()];
         for (int y0 = 0; y0 < layout.height(); y0 += 32) {
           int count = Math.min(32, layout.height() - y0);
@@ -78,6 +81,8 @@ final class FrameExporter {
             progress.update("Guardando marco · " + (100 * y0 / layout.height()) + "%");
         }
       }
+      if (format == PhotoFormat.JPG)
+        JpegMetadata.write(context, output, null, metadata, layout.width(), layout.height());
       ContentValues ready = new ContentValues();
       ready.put(MediaStore.Images.Media.IS_PENDING, 0);
       context.getContentResolver().update(output, ready, null, null);
@@ -85,7 +90,7 @@ final class FrameExporter {
       return new PhotoLibrary.Photo(
           output,
           name,
-          "image/png",
+          format.mime,
           layout.width(),
           layout.height(),
           System.currentTimeMillis(),

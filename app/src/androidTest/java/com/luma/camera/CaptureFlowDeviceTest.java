@@ -57,6 +57,8 @@ public class CaptureFlowDeviceTest {
   @Test
   public void repeatedPhotoAndPortraitShotsRestoreTheUiShutterAfterSaving() throws Exception {
     android.content.Context context = instrumentation.getTargetContext();
+    RecipeStore store = new RecipeStore(context);
+    PhotoFormat previousFormat = store.photoFormat();
     String recipeId = "capture-flow-test-" + UUID.randomUUID();
     Set<Uri> photos = new HashSet<>();
     Activity activity =
@@ -80,7 +82,7 @@ public class CaptureFlowDeviceTest {
         if (lens == null) continue;
         ui(
             () -> {
-              Recipe recipe = Recipe.defaults().get(0);
+              Recipe recipe = Recipe.defaults().get(1);
               recipe.id = recipeId;
               recipe.name = "Capture flow test";
               set(activity, "recipe", recipe);
@@ -92,6 +94,8 @@ public class CaptureFlowDeviceTest {
             });
         waitForShutter(activity, null);
         for (int shot = 0; shot < 2; shot++) {
+          PhotoFormat format = shot == 0 ? PhotoFormat.PNG : PhotoFormat.JPG;
+          store.photoFormat(format);
           Uri previous = (Uri) get(activity, "lastPhoto");
           ui(
               () -> {
@@ -103,10 +107,20 @@ public class CaptureFlowDeviceTest {
           assertNotNull(saved);
           photos.add(saved);
           assertNotEquals(previous, saved);
+          assertEquals(format.mime, context.getContentResolver().getType(saved));
+          PhotoLibrary.Photo photo =
+              new PhotoLibrary(context)
+                  .load().stream().filter(p -> p.uri().equals(saved)).findFirst().orElseThrow();
+          assertEquals(
+              "The recipe must be developed, not an original fallback",
+              "photo",
+              photo.metadata().kind);
+          assertEquals(recipeId, photo.metadata().recipe.id);
         }
       }
       assertTrue("Photo mode must save two new photos", photos.size() >= 2);
     } finally {
+      store.photoFormat(previousFormat);
       ui(activity::finish);
       // If an assertion interrupted a save, identify it by the unique recipe snapshot.
       for (PhotoLibrary.Photo photo : new PhotoLibrary(context).load())
