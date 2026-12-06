@@ -8,9 +8,7 @@ Cámara nativa para Android con recetas de color inspiradas en película, vista 
 
 ## Capturas reales
 
-Capturas originales de **Luma Camera 1.4.0 ejecutándose en un Samsung SM-S931B**, tomadas el 6 de diciembre de 2026. Los archivos están incluidos en el repositorio, sin recrear la interfaz ni modificar las capturas. Las miniaturas de los perfiles iniciales son ilustraciones de la propia app; el visor y el editor de marcos muestran una ilustración de prueba, no una fotografía tomada con la cámara.
-
-Estas capturas corresponden a la versión anterior: la selección PNG/JPG añadida en 1.4.1 todavía no aparece en la pantalla de Ajustes mostrada.
+Ocho capturas originales de **Luma Camera 1.4.1 ejecutándose en un Samsung SM-S931B**, tomadas el 6 de diciembre de 2026. Los archivos están incluidos en el repositorio, sin recrear la interfaz ni modificar las capturas. El visor y el editor de marcos muestran una fotografía tomada con la app durante esta sesión. Las miniaturas de los perfiles iniciales son ilustraciones de la propia app, identificadas como tales.
 
 <table>
   <tr>
@@ -24,20 +22,16 @@ Estas capturas corresponden a la versión anterior: la selección PNG/JPG añadi
     <td><img src="docs/screenshots/recipe-detail.png" width="260" alt="Detalle de Cromo suave con sus ajustes de ISO, balance de blancos, luces, sombras, color y grano"></td>
   </tr>
   <tr>
-    <th>Visor de galería</th>
+    <th>Álbumes por receta</th>
+    <th>Visor de fotos</th>
     <th>Editor de marcos</th>
-    <th>Ajustes</th>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/photo.png" width="260" alt="Visor interno mostrando una ilustración de prueba y accesos a marcos y compartir"></td>
-    <td><img src="docs/screenshots/frames.png" width="260" alt="Editor de marcos con instantánea rosa, ancho, texto opcional y fecha"></td>
-    <td><img src="docs/screenshots/settings.png" width="260" alt="Ajustes de conservación del JPEG original e información de cámaras disponibles"></td>
+    <td><img src="docs/screenshots/gallery.png" width="260" alt="Galería de Luma con fotografías reales agrupadas en álbumes por receta"></td>
+    <td><img src="docs/screenshots/photo.png" width="260" alt="Visor mostrando la fotografía de un árbol tomada con la receta 1971 Kodak y accesos a marcos y compartir"></td>
+    <td><img src="docs/screenshots/frames.png" width="260" alt="Editor mostrando la fotografía real con marco de instantánea blanca, ancho, texto opcional y fecha"></td>
   </tr>
 </table>
-
-La cámara también adapta sus controles a la orientación horizontal:
-
-<img src="docs/screenshots/camera-landscape.png" width="960" alt="Luma en horizontal con vista previa a la izquierda y controles de cámara a la derecha">
 
 ## Funciones
 
@@ -57,6 +51,17 @@ En **Ajustes → Formato de guardado**, selecciona:
 - **JPG:** calidad 97, color 4:4:4 y menos espacio; práctico para uso diario y compartir. Añade compresión con pérdida y puede perder algo de detalle.
 
 Los dos conservan la resolución completa. La elección se aplica a las nuevas fotos con receta y copias con marco; no convierte fotos anteriores. **Natural** conserva directamente el JPEG de la cámara. El tamaño y la velocidad dependen de cada imagen. Puedes conservar también el JPEG original con su ajuste independiente.
+
+<table>
+  <tr>
+    <th>PNG seleccionado</th>
+    <th>JPG seleccionado</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/settings.png" width="300" alt="Ajustes con PNG seleccionado y explicación del guardado sin pérdida"></td>
+    <td><img src="docs/screenshots/settings-jpg.png" width="300" alt="Ajustes con JPG seleccionado y explicación de calidad alta, menos espacio y compresión con pérdida"></td>
+  </tr>
+</table>
 
 ## Instalar
 
