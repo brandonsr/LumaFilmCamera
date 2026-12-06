@@ -1,0 +1,156 @@
+package com.luma.camera;
+
+import android.content.*;
+import android.graphics.*;
+import android.net.Uri;
+import android.provider.MediaStore;
+import androidx.exifinterface.media.ExifInterface;
+import java.io.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+/** Full-resolution export with adaptive decoding and lossless, parallel developing. */
+public final class PhotoExporter {
+  public interface Progress {
+    void update(String message);
+  }
+
+  public record Result(Uri photo, Uri original, int width, int height, String warning) {}
+
+  private final Context context;
+
+  public PhotoExporter(Context context) {
+    this.context = context.getApplicationContext();
+  }
+
+  public Result export(File jpeg, Recipe recipe, boolean keepOriginal, Progress progress)
+      throws Exception {
+    String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date());
+    // The source is published first. A failed render must never lose the captured photograph.
+    progress.update("Guardando original a resolución completa…");
+    PhotoMetadata originalMetadata =
+        new PhotoMetadata(recipe, "original", "", "", System.currentTimeMillis());
+    Uri original = publishOriginal(jpeg, "LUMA_" + stamp + "_original.jpg", originalMetadata);
+    if (recipe.simulation.equals("Natural"))
+      return new Result(original, original, dimensions(jpeg)[0], dimensions(jpeg)[1], "");
+    Uri filtered = null;
+    try {
+      progress.update("Revelando «" + recipe.name + "» sin reducir píxeles…");
+      ExifInterface exif = new ExifInterface(jpeg.getAbsolutePath());
+      int orientation =
+          exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+      BitmapFactory.Options bounds = new BitmapFactory.Options();
+      bounds.inJustDecodeBounds = true;
+      BitmapFactory.decodeFile(jpeg.getAbsolutePath(), bounds);
+      int ow = Orientation.swapsAxes(orientation) ? bounds.outHeight : bounds.outWidth;
+      int oh = Orientation.swapsAxes(orientation) ? bounds.outWidth : bounds.outHeight;
+      filtered =
+          insert(
+              "LUMA_" + stamp + "_" + recipe.id.replaceAll("[^a-zA-Z0-9]", "") + ".png",
+              "image/png",
+              ow,
+              oh);
+      String metadata =
+          "Luma Camera · "
+              + recipe.name
+              + "\n"
+              + recipe.toJson()
+              + "\nISO: "
+              + exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS)
+              + "; exposure: "
+              + exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME);
+      try (OutputStream out = requireOutput(filtered)) {
+        PhotoDeveloping.render(jpeg, recipe, out, metadata, progress, true);
+      }
+      finish(filtered);
+      register(
+          filtered,
+          new PhotoMetadata(recipe, "photo", "", original.toString(), originalMetadata.capturedAt));
+      if (!keepOriginal) {
+        try {
+          context.getContentResolver().delete(original, null, null);
+          original = null;
+        } catch (RuntimeException e) {
+          // Publishing succeeded; an original-cleanup error must not remove the finished PNG.
+          return new Result(
+              filtered,
+              original,
+              ow,
+              oh,
+              "La receta se guardó. El JPEG original también se conservó porque no pudo"
+                  + " eliminarse.");
+        }
+      }
+      return new Result(filtered, original, ow, oh, "");
+    } catch (Exception | OutOfMemoryError e) {
+      if (filtered != null) context.getContentResolver().delete(filtered, null, null);
+      int[] dim = dimensions(jpeg);
+      return new Result(
+          original,
+          original,
+          dim[0],
+          dim[1],
+          "Se guardó el original. No se pudo revelar la receta: " + e.getMessage());
+    }
+  }
+
+  private int[] dimensions(File f) {
+    BitmapFactory.Options o = new BitmapFactory.Options();
+    o.inJustDecodeBounds = true;
+    BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+    return new int[] {o.outWidth, o.outHeight};
+  }
+
+  private Uri publishOriginal(File file, String name, PhotoMetadata metadata) throws IOException {
+    int[] dim = dimensions(file);
+    Uri uri = insert(name, "image/jpeg", dim[0], dim[1]);
+    try (InputStream in = new FileInputStream(file);
+        OutputStream out = requireOutput(uri)) {
+      byte[] buffer = new byte[65536];
+      int n;
+      while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+      finish(uri);
+      register(uri, metadata);
+      return uri;
+    } catch (IOException e) {
+      context.getContentResolver().delete(uri, null, null);
+      throw e;
+    }
+  }
+
+  private Uri insert(String name, String mime, int w, int h) throws IOException {
+    ContentValues v = new ContentValues();
+    v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+    v.put(MediaStore.Images.Media.MIME_TYPE, mime);
+    v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Luma");
+    v.put(MediaStore.Images.Media.IS_PENDING, 1);
+    v.put(MediaStore.Images.Media.WIDTH, w);
+    v.put(MediaStore.Images.Media.HEIGHT, h);
+    Uri uri = context.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+    if (uri == null) throw new IOException("No se pudo crear la foto en la galería");
+    return uri;
+  }
+
+  private OutputStream requireOutput(Uri uri) throws IOException {
+    OutputStream out = context.getContentResolver().openOutputStream(uri);
+    if (out == null) throw new IOException("No se pudo abrir la foto para escritura");
+    return out;
+  }
+
+  private void finish(Uri uri) {
+    ContentValues v = new ContentValues();
+    v.put(MediaStore.Images.Media.IS_PENDING, 0);
+    context.getContentResolver().update(uri, v, null, null);
+  }
+
+  private void register(Uri uri, PhotoMetadata metadata) {
+    PhotoCatalog.remember(context, uri, metadata);
+    try {
+      ContentValues values = new ContentValues();
+      values.put(MediaStore.Images.Media.DESCRIPTION, metadata.encode());
+      context.getContentResolver().update(uri, values, null, null);
+    } catch (RuntimeException e) {
+      android.util.Log.w("LumaGallery", "Recipe remains available in the local index and PNG", e);
+    }
+  }
+}
