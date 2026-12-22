@@ -3,6 +3,7 @@ package com.luma.camera;
 import android.content.Context;
 import android.graphics.SurfaceTexture;
 import android.opengl.*;
+import android.os.SystemClock;
 import android.util.Size;
 import java.nio.*;
 import javax.microedition.khronos.egl.EGLConfig;
@@ -12,6 +13,19 @@ import javax.microedition.khronos.opengles.GL10;
 public final class FilmPreview extends GLSurfaceView implements GLSurfaceView.Renderer {
   public interface SurfaceReady {
     void ready(SurfaceTexture texture);
+  }
+
+  interface Meter {
+    void sample(SceneMeter.Stats stats, long timestamp);
+  }
+
+  private volatile Meter meter;
+  private int meterProgram, meterFramebuffer, meterTexture;
+  private long meteredAt;
+  private final ByteBuffer meterPixels = ByteBuffer.allocateDirect(64 * 48 * 4);
+
+  void metering(Meter listener) {
+    meter = listener;
   }
 
   private final SurfaceReady callback;
@@ -102,6 +116,40 @@ public final class FilmPreview extends GLSurfaceView implements GLSurfaceView.Re
         GLES20.GL_LUMINANCE,
         GLES20.GL_UNSIGNED_BYTE,
         FilmColor.noiseTexture());
+    meterProgram = GLES20.glCreateProgram();
+    GLES20.glAttachShader(meterProgram, shader(GLES20.GL_VERTEX_SHADER, VERTEX));
+    GLES20.glAttachShader(
+        meterProgram,
+        shader(
+            GLES20.GL_FRAGMENT_SHADER,
+            "#extension GL_OES_EGL_image_external : require\n"
+                + "precision mediump float; uniform samplerExternalOES uCamera; varying vec2 vUv;"
+                + " void main(){gl_FragColor=vec4(texture2D(uCamera,vUv).rgb,1.);}"));
+    GLES20.glLinkProgram(meterProgram);
+    int[] fbo = new int[1], tex = new int[1];
+    GLES20.glGenFramebuffers(1, fbo, 0);
+    GLES20.glGenTextures(1, tex, 0);
+    meterFramebuffer = fbo[0];
+    meterTexture = tex[0];
+    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, meterTexture);
+    params(GLES20.GL_TEXTURE_2D);
+    GLES20.glTexImage2D(
+        GLES20.GL_TEXTURE_2D,
+        0,
+        GLES20.GL_RGBA,
+        64,
+        48,
+        0,
+        GLES20.GL_RGBA,
+        GLES20.GL_UNSIGNED_BYTE,
+        null);
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, meterFramebuffer);
+    GLES20.glFramebufferTexture2D(
+        GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, meterTexture, 0);
+    if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE)
+      meterFramebuffer =
+          0; // Native AE remains available if the optional analysis target is unsupported.
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
     curvesDirty = true;
     if (surfaceTexture != null) surfaceTexture.release();
     surfaceTexture = new SurfaceTexture(cameraTexture);
@@ -136,6 +184,7 @@ public final class FilmPreview extends GLSurfaceView implements GLSurfaceView.Re
       surfaceTexture.updateTexImage();
       surfaceTexture.getTransformMatrix(cameraMatrix);
       frameAvailable = false;
+      readMeter();
     }
     float ratio =
         (rotation % 180 == 0)
@@ -184,6 +233,34 @@ public final class FilmPreview extends GLSurfaceView implements GLSurfaceView.Re
     GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uNatural"), current.natural ? 1 : 0);
     GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uGrain"), current.grain);
     GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+  }
+
+  private void readMeter() {
+    Meter listener = meter;
+    long now = SystemClock.elapsedRealtime();
+    if (listener == null || meterFramebuffer == 0 || now - meteredAt < 200) return;
+    meteredAt = now;
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, meterFramebuffer);
+    GLES20.glViewport(0, 0, 64, 48);
+    GLES20.glUseProgram(meterProgram);
+    int pos = GLES20.glGetAttribLocation(meterProgram, "aPosition"),
+        tex = GLES20.glGetAttribLocation(meterProgram, "aUv");
+    vertices.position(0);
+    uv.position(0);
+    GLES20.glEnableVertexAttribArray(pos);
+    GLES20.glEnableVertexAttribArray(tex);
+    GLES20.glVertexAttribPointer(pos, 2, GLES20.GL_FLOAT, false, 0, vertices);
+    GLES20.glVertexAttribPointer(tex, 2, GLES20.GL_FLOAT, false, 0, uv);
+    GLES20.glUniformMatrix4fv(
+        GLES20.glGetUniformLocation(meterProgram, "uMatrix"), 1, false, cameraMatrix, 0);
+    GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+    GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexture);
+    GLES20.glUniform1i(GLES20.glGetUniformLocation(meterProgram, "uCamera"), 0);
+    GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+    meterPixels.position(0);
+    GLES20.glReadPixels(0, 0, 64, 48, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, meterPixels);
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+    listener.sample(SceneMeter.analyze(meterPixels, 64 * 48), surfaceTexture.getTimestamp());
   }
 
   private int shader(int type, String source) {

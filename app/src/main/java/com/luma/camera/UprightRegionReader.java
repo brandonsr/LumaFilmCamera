@@ -40,11 +40,28 @@ final class UprightRegionReader implements Closeable {
     height = Orientation.swapsAxes(orientation) ? sw : sh;
   }
 
+  UprightRegionReader(File file) throws IOException {
+    orientation = new ExifInterface(file).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
+    descriptor = null;
+    decoder = BitmapRegionDecoder.newInstance(file.getAbsolutePath(), false);
+    if (decoder == null) throw new IOException("No se pudo leer la fotografía");
+    sw = decoder.getWidth();
+    sh = decoder.getHeight();
+    width = Orientation.swapsAxes(orientation) ? sh : sw;
+    height = Orientation.swapsAxes(orientation) ? sw : sh;
+  }
+
   int[] rows(int y0, int count) throws IOException {
-    int ax = Orientation.sourceX(0, y0, sw, sh, orientation),
-        ay = Orientation.sourceY(0, y0, sw, sh, orientation);
-    int bx = Orientation.sourceX(width - 1, y0 + count - 1, sw, sh, orientation),
-        by = Orientation.sourceY(width - 1, y0 + count - 1, sw, sh, orientation);
+    return pixels(0, y0, width, count);
+  }
+
+  int[] pixels(int x0, int y0, int w, int count) throws IOException {
+    if (x0 < 0 || y0 < 0 || w <= 0 || count <= 0 || x0 + w > width || y0 + count > height)
+      throw new IOException("Región fuera de la fotografía");
+    int ax = Orientation.sourceX(x0, y0, sw, sh, orientation),
+        ay = Orientation.sourceY(x0, y0, sw, sh, orientation);
+    int bx = Orientation.sourceX(x0 + w - 1, y0 + count - 1, sw, sh, orientation),
+        by = Orientation.sourceY(x0 + w - 1, y0 + count - 1, sw, sh, orientation);
     Rect region =
         new Rect(
             Orientation.regionStart(Math.min(ax, bx)),
@@ -64,12 +81,12 @@ final class UprightRegionReader implements Closeable {
     } finally {
       tile.recycle();
     }
-    int[] upright = new int[width * count];
+    int[] upright = new int[w * count];
     for (int y = 0; y < count; y++)
-      for (int x = 0; x < width; x++) {
-        int sx = Orientation.sourceX(x, y + y0, sw, sh, orientation) - region.left;
-        int sy = Orientation.sourceY(x, y + y0, sw, sh, orientation) - region.top;
-        upright[y * width + x] = pixels[sy * tw + sx];
+      for (int x = 0; x < w; x++) {
+        int sx = Orientation.sourceX(x + x0, y + y0, sw, sh, orientation) - region.left;
+        int sy = Orientation.sourceY(x + x0, y + y0, sw, sh, orientation) - region.top;
+        upright[y * w + x] = pixels[sy * tw + sx];
       }
     return upright;
   }
@@ -77,6 +94,6 @@ final class UprightRegionReader implements Closeable {
   @Override
   public void close() throws IOException {
     decoder.recycle();
-    descriptor.close();
+    if (descriptor != null) descriptor.close();
   }
 }

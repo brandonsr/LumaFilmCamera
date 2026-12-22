@@ -367,6 +367,7 @@ public final class GalleryActivity extends ComponentActivity {
             + photo.height()
             + " px\n"
             + date(photo.added())
+            + (photo.metadata().processing.isEmpty() ? "" : "\n" + photo.metadata().processing)
             + "\n\nPellizca para ampliar. Doble toque para acercar.";
     toolbar.addView(
         Ui.iconButton(

@@ -1,14 +1,62 @@
 # Luma Film Camera
 
-Cámara nativa para Android con recetas de color inspiradas en película, vista previa en tiempo real y exportación a resolución completa. Interfaz en español, biblioteca de recetas y galería con marcos de estilo instantánea.
+Fotografía para Android con color inspirado en película, recetas personalizables y HDR a resolución completa.
 
-**Android 10+ · Java 17 · Camera2 · OpenGL ES 2.0 · Versión 1.4.1**
+Luma combina una cámara nativa con una biblioteca de estilos de color y una galería integrada. Permite ver el aspecto de una receta antes de disparar, guardar la fotografía en PNG o JPG y crear copias con marcos de estilo instantánea. La interfaz está disponible en español.
 
-[Descargar APK](https://github.com/brandonsr/LumaFilmCamera/releases/latest) · [Notas de la versión](https://github.com/brandonsr/LumaFilmCamera/releases/tag/v1.4.1) · [Guía técnica](docs/technical-guide.md)
+**Versión 1.6.0 · Android 10 o posterior · PNG y JPG**
 
-## Capturas reales
+[Descargar APK](https://github.com/brandonsr/LumaFilmCamera/releases/latest) · [Novedades de 1.6.0](https://github.com/brandonsr/LumaFilmCamera/releases/tag/v1.6.0) · [Guía técnica](docs/technical-guide.md)
 
-Ocho capturas originales de **Luma Camera 1.4.1 ejecutándose en un Samsung SM-S931B**, tomadas el 6 de diciembre de 2026. Los archivos están incluidos en el repositorio, sin recrear la interfaz ni modificar las capturas. El visor y el editor de marcos muestran una fotografía tomada con la app durante esta sesión. Las miniaturas de los perfiles iniciales son ilustraciones de la propia app, identificadas como tales.
+## Fotografía con recetas de color
+
+Una receta reúne una base de color y ajustes de luces, sombras, balance de blancos, saturación y grano. Luma interpreta esos valores para crear una apariencia inspirada en película; la vista previa muestra el color en tiempo real y el revelado aplica la receta a la fotografía completa.
+
+La biblioteca incluye seis perfiles iniciales, búsqueda y filtros de color, blanco y negro y recetas personales. El editor permite ajustar los perfiles o guardar nuevas combinaciones. Las recetas son emulaciones propias: no reproducen los algoritmos de las cámaras Fujifilm.
+
+- **Cámara y lentes:** selección frontal/trasera y de los lentes que Android pone a disposición de la app, compensación de exposición, ISO según receta, cuadrícula y luz continua cuando el dispositivo la admite.
+- **HDR de tres tomas:** combinación de exposiciones para conservar más información en luces y sombras antes de aplicar el estilo de color.
+- **Retrato nativo:** desenfoque del fabricante mediante la extensión Bokeh, disponible en cámaras compatibles con Android 12 o posterior.
+- **Archivos a resolución completa:** PNG sin pérdida o JPG de calidad alta, con conservación opcional del JPEG original.
+- **Galería por receta:** álbumes, visor con zoom, navegación entre imágenes, información de procesamiento y opción de compartir.
+- **Ocho marcos:** diseños de instantánea y película, ancho ajustable y texto y fecha opcionales en los estilos instantánea. Cada exportación crea una copia sin recortar la fotografía.
+
+La interfaz se adapta a las cuatro orientaciones del teléfono. La captura, los perfiles iniciales y los valores de las recetas guardadas funcionan sin conexión.
+
+## Importación de recetas
+
+El navegador integrado permite consultar recetas de **Fuji X Weekly**, **FujiRecipes** y **FujiStyle**, manteniendo visibles la página original, sus imágenes y créditos.
+
+El proceso parte de una receta concreta: abrir su artículo o ficha desde la biblioteca, pulsar **Importar**, revisar los parámetros reconocidos y guardar la receta. No se descargan catálogos completos. La importación conserva el enlace de origen y admite distintos formatos de balance de blancos, ISO y ajustes de luces y sombras en medios pasos.
+
+Algunos parámetros de las cámaras originales no tienen equivalente en Luma; se conservan en el texto de origen para consulta. Una simulación desconocida no se sustituye automáticamente por otra. Las páginas e imágenes remotas requieren conexión, y las verificaciones que solicite una web deben completarse en esa página. Los cambios de las fuentes pueden afectar a la importación.
+
+## HDR y exposición
+
+El HDR está activado por defecto y se controla desde el botón **HDR** del visor o desde Ajustes. Captura una referencia, una exposición corta para las luces y una toma adicional para sombras o ruido. Las imágenes se alinean y combinan a resolución completa; después se aplica la receta. La vista previa muestra el color de la receta, mientras que la fusión HDR se realiza tras el disparo.
+
+La medición continua aprovecha lecturas recientes de la cámara y aplica una protección moderada de altas luces. Cuando el lente ofrece detección facial, la app da prioridad al rostro principal para exposición y enfoque. La detección se realiza en el dispositivo. La compensación EV elegida manualmente mantiene su prioridad y el ISO se adapta a los límites físicos del sensor cuando es necesario.
+
+El HDR requiere **modo Foto, luz continua apagada y un lente con control manual compatible**. Retrato utiliza el procesamiento del fabricante. Mantener el teléfono estable ayuda a la alineación: las zonas con movimiento o sin información fiable conservan la referencia, y si no es posible una fusión segura se revela esa toma. La información de la foto indica el procesamiento utilizado.
+
+El resultado es un PNG o JPG convencional de 8 bits. No se generan archivos RAW ni Ultra HDR, ni se recupera detalle que esté perdido en todas las exposiciones.
+
+## Formatos y conservación de originales
+
+El formato se selecciona en **Ajustes → Formato de guardado** y se aplica a las nuevas fotos procesadas y copias con marco.
+
+| Formato | Características | Uso habitual |
+| --- | --- | --- |
+| **PNG** | Sin compresión con pérdida adicional al guardar el revelado; archivos generalmente más grandes. Opción predeterminada. | Archivo y edición posterior. |
+| **JPG** | Calidad 97 y color 4:4:4, con compresión con pérdida y archivos habitualmente más pequeños. | Uso diario y compartir. |
+
+Ambos conservan las dimensiones de la captura. La receta queda registrada en el archivo y en la galería. El ajuste **Guardar original JPEG** permite conservar además la imagen de referencia con los metadatos del fabricante. Ante un fallo de revelado se conserva el original.
+
+**Natural sin HDR** guarda directamente el JPEG de la cámara; **Natural con HDR** exporta el resultado procesado en el formato seleccionado. Cambiar el formato no convierte fotografías anteriores. Los archivos se guardan en `Pictures/Luma`; su tamaño y el tiempo de procesamiento dependen de la imagen y del dispositivo.
+
+## Capturas de la aplicación
+
+Interfaz de la **versión 1.4.1** en un Samsung SM-S931B, capturada el 6 de diciembre de 2026. Las opciones de HDR y las nuevas fuentes de recetas se incorporaron después y no aparecen en estas imágenes. El visor y los marcos muestran fotografías capturadas con Luma; las miniaturas de los perfiles iniciales son ilustraciones identificadas en la app.
 
 <table>
   <tr>
@@ -33,25 +81,6 @@ Ocho capturas originales de **Luma Camera 1.4.1 ejecutándose en un Samsung SM-S
   </tr>
 </table>
 
-## Funciones
-
-- **Color en tiempo real:** LUT 3D de 33³ muestras, trece bases emuladas, ajustes de balance de blancos, luces, sombras, color y grano. El perfil Natural conserva el color original.
-- **Recetas personales:** seis perfiles iniciales, búsqueda, filtros, edición y almacenamiento local. Importación iniciada por el usuario desde artículos de Fuji X Weekly, con revisión de los parámetros antes de guardar.
-- **Captura a resolución completa:** JPEG al mayor tamaño anunciado por cada lente y copia con receta en PNG sin pérdida o JPG de calidad alta, seleccionable en Ajustes. Ambos conservan las dimensiones completas y los metadatos de receta. Conservación opcional del original.
-- **Controles de cámara:** selección frontal/trasera y de lentes anunciados por Camera2, compensación de exposición, ISO según receta, cuadrícula y luz continua cuando el dispositivo la admite.
-- **Retrato nativo:** extensión Bokeh del fabricante en Android 12 o posterior, cuando la cámara la anuncia.
-- **Galería integrada:** álbumes por receta, zoom, navegación y compartir. Ocho marcos con ancho ajustable; texto y fecha opcionales en los estilos instantánea. Cada exportación crea una copia a resolución completa en el formato elegido.
-- **Cuatro orientaciones:** interfaz vertical y horizontal, incluidas sus posiciones inversas.
-
-## Elegir PNG o JPG
-
-En **Ajustes → Formato de guardado**, selecciona:
-
-- **PNG:** sin pérdida adicional al guardar el resultado de la receta; ideal para archivar o seguir editando. Los archivos suelen ser más grandes. Es la opción predeterminada.
-- **JPG:** calidad 97, color 4:4:4 y menos espacio; práctico para uso diario y compartir. Añade compresión con pérdida y puede perder algo de detalle.
-
-Los dos conservan la resolución completa. La elección se aplica a las nuevas fotos con receta y copias con marco; no convierte fotos anteriores. **Natural** conserva directamente el JPEG de la cámara. El tamaño y la velocidad dependen de cada imagen. Puedes conservar también el JPEG original con su ajuste independiente.
-
 <table>
   <tr>
     <th>PNG seleccionado</th>
@@ -63,65 +92,45 @@ Los dos conservan la resolución completa. La elección se aplica a las nuevas f
   </tr>
 </table>
 
-## Instalar
+## Descarga e instalación
 
-1. Descarga `LumaFilmCamera-1.4.1.apk` desde [Releases](https://github.com/brandonsr/LumaFilmCamera/releases/latest).
-2. Abre el archivo en un dispositivo con **Android 10 o posterior** y permite la instalación desde esa aplicación si Android lo solicita.
-3. Concede el permiso de cámara. Las fotos se guardan en `Pictures/Luma` mediante MediaStore, sin solicitar acceso general a las fotos del teléfono.
+1. Descargar `LumaFilmCamera-1.6.0.apk` desde [Releases](https://github.com/brandonsr/LumaFilmCamera/releases/latest).
+2. Abrir el APK en un teléfono con Android 10 o posterior y habilitar la instalación desde la aplicación de descarga si Android lo solicita.
+3. Conceder el permiso de cámara al iniciar Luma.
 
-También puedes instalarlo por USB con Android Platform Tools:
+La app guarda sus fotos mediante MediaStore, sin solicitar acceso general a las fotografías del teléfono. El APK incluye ARM de 32 y 64 bits, x86 y x86_64. Se distribuye en modo release, con depuración desactivada y el mismo certificado de desarrollo de las publicaciones anteriores; la actualización directa requiere que coincida el certificado de la instalación existente.
+
+Instalación opcional mediante Android Platform Tools:
 
 ```bash
-adb install -r LumaFilmCamera-1.4.1.apk
-adb shell am start -n com.luma.camera/.MainActivity
+adb install -r LumaFilmCamera-1.6.0.apk
 ```
 
-El APK publicado corresponde a la variante **release**, con depuración desactivada. Usa el mismo certificado de desarrollo Android que la publicación 1.4.0 y la instalación local de 1.4.1 para conservar la compatibilidad de actualización; la clave privada queda fuera del repositorio. Una instalación firmada con otro certificado no puede actualizarse directamente con este APK.
+El archivo `SHA256SUMS.txt` adjunto a la release permite comprobar la integridad de la descarga con `sha256sum -c SHA256SUMS.txt`.
 
-La cámara, los perfiles iniciales y los ajustes de las recetas guardadas funcionan sin conexión. Explorar Fuji X Weekly e imágenes de referencia remotas requiere internet.
+## Desarrollo y documentación
 
-## Compilar
-
-Requisitos: **JDK 17**, Android SDK Platform **36**, Build Tools **35.0.0**, **NDK 27.2.12479018** y **CMake 3.22.1**. El wrapper de **Gradle 8.13** está incluido; Android Gradle Plugin es **8.11.1**.
+Proyecto nativo en **Java 17, Camera2 y OpenGL ES 2.0**. Requisitos de compilación: Android SDK Platform **36**, Build Tools **35.0.0**, **NDK 27.2.12479018** y **CMake 3.22.1**. Se incluyen Gradle Wrapper **8.13** y el código fuente del codificador JPEG; Android Gradle Plugin es **8.11.1**.
 
 ```bash
 git clone https://github.com/brandonsr/LumaFilmCamera.git
 cd LumaFilmCamera
-```
 
-Configura `ANDROID_HOME` o crea un archivo local `local.properties` con `sdk.dir=/ruta/al/Android/Sdk`. También puedes abrir el proyecto en Android Studio y seleccionar JDK 17 como Gradle JDK.
-
-```bash
+# Con JDK 17 y ANDROID_HOME o local.properties configurados:
 ./gradlew assembleDebug testDebugUnitTest lintDebug
-```
 
-El APK de desarrollo queda en `app/build/outputs/apk/debug/app-debug.apk`.
-
-```bash
+# APK release sin firmar:
 ./gradlew assembleRelease
 ```
 
-El codificador JPG se compila con **NDK 27.2.12479018 y CMake 3.22.1**, instalables desde SDK Manager de Android Studio. Incluye ARM de 32/64 bits y x86/x86_64; no necesita descargar el códec durante la compilación.
+El APK debug se genera en `app/build/outputs/apk/debug/app-debug.apk`; el release sin firmar, en `app/build/outputs/apk/release/app-release-unsigned.apk`. La distribución requiere alineación y firma con una clave propia. Las claves y los archivos locales de compilación están excluidos de Git.
 
-La compilación release genera `app/build/outputs/apk/release/app-release-unsigned.apk`; para distribuirla se debe alinear y firmar con una clave propia. Las claves, las herramientas locales y los archivos generados están excluidos de Git.
+La [guía técnica](docs/technical-guide.md) documenta la arquitectura, el color, la exposición, la fusión HDR, los metadatos y las pruebas. La versión 1.6.0 cuenta con 54 pruebas JVM aprobadas; los resultados instrumentales en Samsung y su alcance se detallan en la [sección de verificación](docs/technical-guide.md#verificación).
 
-## Verificación
+## Compatibilidad y créditos
 
-La versión 1.4.1 cuenta con **32 pruebas JVM aprobadas**, Android Lint con **0 errores y 41 advertencias** y **12 pruebas instrumentales de la variante debug aprobadas** en el Samsung SM-S931B. Se probaron la selección persistente, las ocho orientaciones EXIF, exportación y recuperación de recetas en ambos formatos, marcos, fallos de escritura, JPG de 50 MP y disparos reales consecutivos en Foto/Retrato con PNG y JPG. La variante debug está instalada por Wi-Fi; el APK instalado coincide por SHA-256 con el generado. El APK release publicado se comprueba por separado: versión, firma, arquitecturas y alineación de 16 KiB. La guía técnica conserva los resultados y el alcance de las verificaciones anteriores.
+Los lentes disponibles, el retrato, los controles de exposición y la resolución máxima dependen de las capacidades que exponga el fabricante mediante Camera2. Conservar la resolución anunciada no garantiza acceso a todos los megapíxeles comerciales del teléfono. La app no incluye vídeo ni RAW, y el HDR puede requerir más tiempo de captura y procesamiento que una foto individual.
 
-```bash
-./gradlew testDebugUnitTest lintDebug
+Proyecto independiente de **Fujifilm**, **Fuji X Weekly**, **FujiRecipes** y **FujiStyle**. Las marcas y los contenidos consultados pertenecen a sus titulares. Las imágenes de referencia online se consultan desde su fuente y no se incluyen en el repositorio.
 
-# Con un dispositivo conectado y el permiso de cámara concedido:
-./gradlew connectedDebugAndroidTest
-```
-
-## Alcance y créditos
-
-Las recetas son emulaciones visuales: no reproducen los algoritmos propietarios de Fujifilm. Los lentes disponibles, el retrato y la resolución máxima dependen de lo que exponga el fabricante mediante Camera2. La app no incluye vídeo ni RAW. PNG y JPG conservan la resolución capturada; su tamaño y tiempo de revelado dependen de la foto y el dispositivo.
-
-JPEG mediante [libjpeg-turbo 3.1.3](https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/3.1.3), incluido como fuente con sus licencias. This software is based in part on the work of the Independent JPEG Group.
-
-Proyecto independiente de **Fujifilm** y **Fuji X Weekly**. Las marcas y los contenidos de las páginas consultadas pertenecen a sus titulares. Las imágenes de referencia online se consultan desde su fuente y no se incluyen en este repositorio.
-
-Consulta la [guía técnica](docs/technical-guide.md) para conocer el motor de color, la exposición, la exportación, las limitaciones por dispositivo y la estructura del código.
+JPEG mediante [libjpeg-turbo 3.1.3](app/src/main/cpp/vendor/README.md), incluido con sus licencias. This software is based in part on the work of the Independent JPEG Group.

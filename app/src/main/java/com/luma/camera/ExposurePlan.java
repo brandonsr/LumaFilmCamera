@@ -25,6 +25,19 @@ final class ExposurePlan {
             limits.minBoost,
             Math.min(limits.maxBoost, setting.constrained() ? 100 : measuredBoost));
     double wantedTime = measuredTime * ((double) measuredIso / iso) * measuredBoost / boost;
+    // A very high recipe ISO can require a shutter faster than the sensor permits.
+    // Lower ISO only in that impossible case, rather than knowingly clipping the photograph.
+    if (wantedTime < limits.minTime) {
+      int safeIso =
+          (int)
+              Math.floor(
+                  measuredTime
+                      * (double) measuredIso
+                      * measuredBoost
+                      / (limits.minTime * (double) boost));
+      iso = Math.max(limits.minIso, Math.min(iso, safeIso));
+      wantedTime = measuredTime * ((double) measuredIso / iso) * measuredBoost / boost;
+    }
     long maxTime = Math.min(limits.maxTime, limits.maxFrame);
     long time = Math.max(limits.minTime, Math.min(maxTime, Math.round(wantedTime)));
     long frame = Math.min(limits.maxFrame, Math.max(limits.minFrame, time));

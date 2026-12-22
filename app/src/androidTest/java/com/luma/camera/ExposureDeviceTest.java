@@ -188,15 +188,16 @@ public class ExposureDeviceTest {
                   plan.time() / 1e9,
                   time,
                   Math.max(.0001, plan.time() / 1e9 * .08));
-              if (recipe.iso.mode() == IsoSetting.Mode.FIXED)
+              if (recipe.iso.mode() == IsoSetting.Mode.FIXED && !plan.isoLimited())
                 assertEquals(
                     Math.max(limits.minIso(), Math.min(limits.maxIso(), recipe.iso.minimum())),
                     plan.iso());
-              else
+              else if (!plan.isoLimited())
                 assertTrue(
                     plan.iso() >= Math.max(limits.minIso(), 200)
                         && plan.iso() <= Math.min(limits.maxIso(), 800));
-              CaptureResult metered = (CaptureResult) field(control, "latest");
+              CaptureResult metered = (CaptureResult) field(control, "shotMeter");
+              assertNotNull("Measurement used for this shot", metered);
               Integer appliedEv = metered.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION);
               Integer expectedEv = (Integer) field(control, "expectedCompensation");
               if (appliedEv != null)
@@ -219,6 +220,8 @@ public class ExposureDeviceTest {
                       + time
                       + " plan="
                       + plan
+                      + " meteringWaitMs="
+                      + field(control, "lastMeteringWaitMs")
                       + " OK");
             } finally {
               file.delete();

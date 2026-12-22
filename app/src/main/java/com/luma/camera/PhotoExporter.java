@@ -15,7 +15,12 @@ public final class PhotoExporter {
     void update(String message);
   }
 
-  public record Result(Uri photo, Uri original, int width, int height, String warning) {}
+  public record Result(
+      Uri photo, Uri original, int width, int height, String warning, String processing) {
+    public Result(Uri photo, Uri original, int width, int height, String warning) {
+      this(photo, original, width, height, warning, "");
+    }
+  }
 
   private final Context context;
 
@@ -31,13 +36,30 @@ public final class PhotoExporter {
   public Result export(
       File jpeg, Recipe recipe, boolean keepOriginal, PhotoFormat format, Progress progress)
       throws Exception {
+    return export(jpeg, null, recipe, keepOriginal, format, progress);
+  }
+
+  public Result export(
+      HdrCapture hdr, Recipe recipe, boolean keepOriginal, PhotoFormat format, Progress progress)
+      throws Exception {
+    return export(hdr.reference(), hdr, recipe, keepOriginal, format, progress);
+  }
+
+  private Result export(
+      File jpeg,
+      HdrCapture hdr,
+      Recipe recipe,
+      boolean keepOriginal,
+      PhotoFormat format,
+      Progress progress)
+      throws Exception {
     String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date());
     // The source is published first. A failed render must never lose the captured photograph.
     progress.update("Guardando original a resolución completa…");
     PhotoMetadata originalMetadata =
         new PhotoMetadata(recipe, "original", "", "", System.currentTimeMillis());
     Uri original = publishOriginal(jpeg, "LUMA_" + stamp + "_original.jpg", originalMetadata);
-    if (recipe.simulation.equals("Natural"))
+    if (recipe.simulation.equals("Natural") && hdr == null)
       return new Result(original, original, dimensions(jpeg)[0], dimensions(jpeg)[1], "");
     Uri filtered = null;
     try {
@@ -57,15 +79,52 @@ public final class PhotoExporter {
               ow,
               oh);
       PhotoMetadata photoMetadata =
-          new PhotoMetadata(recipe, "photo", "", original.toString(), originalMetadata.capturedAt);
+          new PhotoMetadata(
+              recipe,
+              "photo",
+              "",
+              original.toString(),
+              originalMetadata.capturedAt,
+              hdr == null ? "" : "HDR · " + hdr.frames().size() + " tomas · fusión selectiva");
       String metadata =
           photoMetadata.encode()
               + "\nISO: "
               + exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS)
               + "; exposure: "
               + exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME);
-      try (OutputStream out = requireOutput(filtered)) {
-        PhotoDeveloping.render(jpeg, recipe, out, metadata, progress, true, format);
+      boolean merged = false;
+      if (hdr != null && hdr.frames().size() > 1) {
+        try (OutputStream out = requireOutput(filtered)) {
+          HdrDeveloping.render(hdr, recipe, out, metadata, progress, format);
+          merged = true;
+        } catch (Exception | OutOfMemoryError e) {
+          android.util.Log.w("LumaHDR", "Reference retained instead of unsafe fusion", e);
+        }
+      }
+      if (!merged) {
+        if (hdr != null) {
+          photoMetadata =
+              new PhotoMetadata(
+                  recipe,
+                  "photo",
+                  "",
+                  original.toString(),
+                  originalMetadata.capturedAt,
+                  "Referencia · HDR descartado por movimiento, falta de detalle o límite del"
+                      + " lente");
+          metadata = photoMetadata.encode();
+        }
+        try (OutputStream out = requireOutput(filtered)) {
+          PhotoDeveloping.render(
+              jpeg,
+              recipe,
+              out,
+              metadata,
+              progress,
+              true,
+              format,
+              hdr == null ? 0 : HdrDeveloping.referenceTone(jpeg));
+        }
       }
       if (format == PhotoFormat.JPG)
         JpegMetadata.write(context, filtered, exif, photoMetadata, ow, oh);
@@ -87,7 +146,8 @@ public final class PhotoExporter {
                   + " eliminarse.");
         }
       }
-      return new Result(filtered, original, ow, oh, "");
+      return new Result(
+          filtered, original, ow, oh, hdr == null ? "" : hdr.warning(), photoMetadata.processing);
     } catch (Exception | OutOfMemoryError e) {
       if (filtered != null) context.getContentResolver().delete(filtered, null, null);
       int[] dim = dimensions(jpeg);
@@ -138,7 +198,7 @@ public final class PhotoExporter {
   }
 
   private OutputStream requireOutput(Uri uri) throws IOException {
-    OutputStream out = context.getContentResolver().openOutputStream(uri);
+    OutputStream out = context.getContentResolver().openOutputStream(uri, "wt");
     if (out == null) throw new IOException("No se pudo abrir la foto para escritura");
     return out;
   }

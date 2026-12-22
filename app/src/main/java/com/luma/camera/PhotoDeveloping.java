@@ -28,6 +28,19 @@ final class PhotoDeveloping {
       boolean fast,
       PhotoFormat format)
       throws Exception {
+    render(jpeg, recipe, output, metadata, progress, fast, format, 0);
+  }
+
+  static void render(
+      File jpeg,
+      Recipe recipe,
+      OutputStream output,
+      String metadata,
+      PhotoExporter.Progress progress,
+      boolean fast,
+      PhotoFormat format,
+      double shadowLift)
+      throws Exception {
     int orientation =
         new ExifInterface(jpeg.getAbsolutePath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
     BitmapFactory.Options options = new BitmapFactory.Options();
@@ -105,7 +118,8 @@ final class PhotoDeveloping {
                             : (orientation == 2 || orientation == 3 ? -1 : 1);
                     int offset = sy * tw + sx;
                     for (int x = 0; x < width; x++, offset += step)
-                      developed[dy * width + x] = color.pixel(pixels[offset], x, y);
+                      developed[dy * width + x] =
+                          color.pixel(HdrMath.referenceTone(pixels[offset], shadowLift), x, y);
                   }
                 };
             if (pool == null) work.run();

@@ -39,7 +39,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity
       torchButton,
       modeButton,
       permissionHint;
-  private TextView exposureInfo, portraitButton;
+  private TextView exposureInfo, portraitButton, hdrButton;
   private String exposureMessage = "", lastStatus = "";
   private Shutter shutter;
   private SeekBar exposureControl;
@@ -144,6 +144,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity
             () -> {
               torch = !torch;
               camera.torch(torch);
+              updateHdr();
               torchButton.setText(torch ? "Luz · ON" : "Luz · OFF");
             });
     top.addView(torchButton);
@@ -174,6 +175,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity
               texture = t;
               if (resumed && screen.equals("camera")) openCamera();
             });
+    preview.metering(camera::meter);
     viewfinder.addView(preview, new FrameLayout.LayoutParams(-1, -1));
     grid = new GridView(this);
     grid.setContentDescription("Guía de composición por tercios");
@@ -198,6 +200,20 @@ public final class MainActivity extends androidx.activity.ComponentActivity
                     + recipe.iso.label()));
     badges.addView(exposureInfo);
     Ui.weight(badges, new View(this));
+    hdrButton =
+        Ui.chip(
+            this,
+            store.hdr() ? "HDR" : "HDR · OFF",
+            store.hdr(),
+            () -> {
+              if (capturing || portrait || torch) return;
+              store.hdr(!store.hdr());
+              camera.hdr(store.hdr());
+              updateHdr();
+            });
+    hdrButton.setTag("hdr-toggle");
+    badges.addView(hdrButton, new LinearLayout.LayoutParams(dp(78), dp(34)));
+
     resolutionLabel = Ui.text(this, "— MP", 10, Ui.TEXT);
     resolutionLabel.setPadding(dp(10), dp(7), dp(10), dp(7));
     resolutionLabel.setBackground(Ui.background(0xc0101410, 14, this));
@@ -423,7 +439,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity
     shutter.setEnabled(false);
     previewReady = false;
     previewSize = null;
+    camera.hdr(store.hdr());
     camera.open(lens, texture, portrait);
+    updateHdr();
     torchButton.setEnabled(!portrait);
     torchButton.setText(portrait ? "Luz · AUTO" : torch ? "Luz · ON" : "Luz · OFF");
     exposureControl.setEnabled(!portrait);
@@ -483,6 +501,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity
     permissionHint.setText("");
     permissionHint.setVisibility(View.GONE);
     previewReady = true;
+    updateHdr();
     resolutionLabel.setText(
         String.format(
             Locale.US,
@@ -525,17 +544,31 @@ public final class MainActivity extends androidx.activity.ComponentActivity
 
   @Override
   public void captured(File jpeg, CameraEngine.Lens selected) {
+    develop(jpeg, null);
+  }
+
+  @Override
+  public void captured(HdrCapture capture, CameraEngine.Lens selected) {
+    develop(capture.reference(), capture);
+  }
+
+  private void develop(File jpeg, HdrCapture hdr) {
     exporting = true;
     Recipe applied = shotRecipe == null ? recipe.copy() : shotRecipe;
     boolean keep = store.keepOriginal();
+    PhotoFormat format = store.photoFormat();
     worker.execute(
         () -> {
           try {
             long started = SystemClock.elapsedRealtime();
+            PhotoExporter exporter = new PhotoExporter(this);
+            PhotoExporter.Progress progress = text -> main.post(() -> status(text));
             PhotoExporter.Result result =
-                new PhotoExporter(this)
-                    .export(jpeg, applied, keep, text -> main.post(() -> status(text)));
-            jpeg.delete();
+                hdr == null
+                    ? exporter.export(jpeg, applied, keep, format, progress)
+                    : exporter.export(hdr, applied, keep, format, progress);
+            if (hdr != null) hdr.delete();
+            else jpeg.delete();
             main.post(
                 () -> {
                   if (isDestroyed()) return;
@@ -553,6 +586,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity
                               + result.height()
                               + " · "
                               + applied.name
+                              + (result.processing().startsWith("HDR")
+                                  ? " · HDR"
+                                  : hdr == null ? "" : " · referencia")
                               + String.format(
                                   Locale.US,
                                   " · %.1f s",
@@ -717,25 +753,29 @@ public final class MainActivity extends androidx.activity.ComponentActivity
         .addView(
             Ui.iconButton(this, "plus", "Crear receta", create),
             new LinearLayout.LayoutParams(dp(48), dp(48)));
-    LinearLayout online = Ui.row(this);
-    online.setPadding(dp(12), dp(10), dp(12), dp(10));
-    online.setBackground(Ui.background(Ui.PANEL, 18, this));
-    TextView globe =
-        Ui.iconButton(
+    LinearLayout sources = Ui.row(this);
+    Ui.weight(
+        sources,
+        Ui.action(
             this,
+            "Fuji X Weekly",
             "globe",
-            "Explorar Fuji X Weekly",
-            () -> browser("https://fujixweekly.com/recipes/"));
-    online.addView(globe, new LinearLayout.LayoutParams(dp(48), dp(48)));
-    LinearLayout copy = Ui.column(this);
-    TextView title = Ui.text(this, "Fuji X Weekly  ↗", 16, Ui.TEXT);
-    title.setTypeface(null, Typeface.BOLD);
-    copy.addView(title);
-    copy.addView(Ui.text(this, "Explorar e importar", 12, Ui.MUTED));
-    Ui.weight(online, copy);
-    online.setOnClickListener(v -> browser("https://fujixweekly.com/recipes/"));
-    online.setFocusable(true);
-    page.addView(online, Ui.match(72, this));
+            false,
+            () -> browser("https://fujixweekly.com/recipes/")));
+    Ui.weight(
+        sources,
+        Ui.action(
+            this, "FujiRecipes", "globe", false, () -> browser("https://fujirecipes.co/recipes")));
+    page.addView(sources, Ui.match(56, this));
+    Ui.gap(page, 6);
+    page.addView(
+        Ui.action(
+            this,
+            "FujiStyle",
+            "globe",
+            false,
+            () -> browser("https://www.fujistyleapp.com/fujifilm-recipes/")),
+        Ui.match(48, this));
     Ui.gap(page, 12);
     EditText search = input("Buscar recetas", "");
     search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
@@ -1029,8 +1069,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity
       if (sims[i].equalsIgnoreCase(editing.simulation)) sim.setSelection(i);
     form.addView(Ui.text(this, "Simulación base", 12, Ui.ACCENT));
     form.addView(sim, Ui.match(50, this));
-    slider(form, "Luces", -2, 4, editing.highlights, v -> editing.highlights = v);
-    slider(form, "Sombras", -2, 4, editing.shadows, v -> editing.shadows = v);
+    toneSlider(form, "Luces", editing.highlights, v -> editing.highlights = v / 2f);
+    toneSlider(form, "Sombras", editing.shadows, v -> editing.shadows = v / 2f);
     slider(form, "Color", -4, 4, editing.color, v -> editing.color = v);
     slider(form, "Balance de blancos (K)", 2500, 10000, editing.kelvin, v -> editing.kelvin = v);
     slider(form, "WB rojo", -9, 9, editing.red, v -> editing.red = v);
@@ -1081,6 +1121,32 @@ public final class MainActivity extends androidx.activity.ComponentActivity
     void set(int n);
   }
 
+  private void toneSlider(LinearLayout parent, String label, float current, IntChange change) {
+    TextView text = Ui.text(this, label + "  ·  " + signed(current), 13, Ui.TEXT);
+    parent.addView(text);
+    SeekBar bar = new SeekBar(this);
+    bar.setMax(12);
+    bar.setProgress(Math.round((current + 2) * 2));
+    bar.setContentDescription(label);
+    bar.setOnSeekBarChangeListener(
+        new SeekBar.OnSeekBarChangeListener() {
+          public void onStartTrackingTouch(SeekBar s) {}
+
+          public void onStopTrackingTouch(SeekBar s) {}
+
+          public void onProgressChanged(SeekBar s, int p, boolean user) {
+            text.setText(label + "  ·  " + signed((p - 4) / 2f));
+            change.set(p - 4);
+          }
+        });
+    parent.addView(bar, Ui.match(42, this));
+  }
+
+  private String signed(float n) {
+    return (n > 0 ? "+" : "")
+        + (n == Math.round(n) ? Integer.toString(Math.round(n)) : Float.toString(n));
+  }
+
   private void slider(
       LinearLayout parent, String label, int min, int max, int current, IntChange changed) {
     TextView text = Ui.text(this, label + "  ·  " + current, 13, Ui.TEXT);
@@ -1116,6 +1182,19 @@ public final class MainActivity extends androidx.activity.ComponentActivity
     return input;
   }
 
+  private void updateHdr() {
+    if (hdrButton == null) return;
+    boolean available = !portrait && !torch && camera.hdrAvailable();
+    hdrButton.setText(available ? store.hdr() ? "HDR" : "HDR · OFF" : "HDR —");
+    Ui.select(hdrButton, available && store.hdr());
+    hdrButton.setEnabled(available);
+    hdrButton.setAlpha(available ? 1 : .4f);
+    hdrButton.setContentDescription(
+        available
+            ? "HDR de tres tomas, " + (store.hdr() ? "activado" : "desactivado")
+            : "HDR no disponible: requiere Foto, linterna apagada y control manual del lente");
+  }
+
   private void settings() {
     if (capturing) {
       Toast.makeText(this, "Espera a que termine de guardar la foto.", Toast.LENGTH_SHORT).show();
@@ -1128,6 +1207,26 @@ public final class MainActivity extends androidx.activity.ComponentActivity
     page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     Ui.gap(content, 12);
     content.addView(Ui.text(this, "CAPTURA", 11, Ui.ACCENT));
+    Switch hdrSetting = new Switch(this);
+    hdrSetting.setText("HDR de tres tomas");
+    hdrSetting.setTextColor(Ui.TEXT);
+    hdrSetting.setChecked(store.hdr());
+    hdrSetting.setTag("hdr-setting");
+    hdrSetting.setOnCheckedChangeListener(
+        (button, enabled) -> {
+          store.hdr(enabled);
+          camera.hdr(enabled);
+          updateHdr();
+        });
+    content.addView(hdrSetting, Ui.match(56, this));
+    content.addView(
+        Ui.text(
+            this,
+            "Recupera luces y sombras antes de aplicar la receta. Mantén el teléfono firme; las"
+                + " zonas con movimiento conservan la referencia. Foto, sin linterna y en lentes"
+                + " con control manual.",
+            12,
+            Ui.MUTED));
     TextView quality = Ui.text(this, "Formato de guardado", 15, Ui.TEXT);
     quality.setPadding(0, dp(12), 0, dp(12));
     content.addView(quality);
@@ -1195,8 +1294,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity
                         + " copias con marco usan el mismo formato. El tamaño depende de la"
                         + " foto.\n\n"
                         + "El JPEG original del teléfono conserva los metadatos del fabricante. El"
-                        + " modo Natural guarda ese JPEG directamente. Cambiar el formato no"
-                        + " convierte las fotos anteriores. Los archivos se guardan en"
+                        + " modo Natural sin HDR guarda ese JPEG directamente. Cambiar el formato"
+                        + " no convierte las fotos anteriores. Los archivos se guardan en"
                         + " Pictures/Luma.")));
     Ui.gap(content, 24);
     content.addView(Ui.text(this, "CÁMARAS", 11, Ui.ACCENT));

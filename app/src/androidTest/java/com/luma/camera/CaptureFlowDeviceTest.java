@@ -59,6 +59,8 @@ public class CaptureFlowDeviceTest {
     android.content.Context context = instrumentation.getTargetContext();
     RecipeStore store = new RecipeStore(context);
     PhotoFormat previousFormat = store.photoFormat();
+    boolean previousHdr = store.hdr();
+    store.hdr(true);
     String recipeId = "capture-flow-test-" + UUID.randomUUID();
     Set<Uri> photos = new HashSet<>();
     Activity activity =
@@ -93,6 +95,7 @@ public class CaptureFlowDeviceTest {
               invoke(activity, "openCamera");
             });
         waitForShutter(activity, null);
+        assertEquals(!portrait, ((View) get(activity, "hdrButton")).isEnabled());
         for (int shot = 0; shot < 2; shot++) {
           PhotoFormat format = shot == 0 ? PhotoFormat.PNG : PhotoFormat.JPG;
           store.photoFormat(format);
@@ -116,10 +119,15 @@ public class CaptureFlowDeviceTest {
               "photo",
               photo.metadata().kind);
           assertEquals(recipeId, photo.metadata().recipe.id);
+          if (!portrait)
+            assertFalse(
+                "HDR or reference processing must be recorded",
+                photo.metadata().processing.isEmpty());
         }
       }
       assertTrue("Photo mode must save two new photos", photos.size() >= 2);
     } finally {
+      store.hdr(previousHdr);
       store.photoFormat(previousFormat);
       ui(activity::finish);
       // If an assertion interrupted a save, identify it by the unique recipe snapshot.

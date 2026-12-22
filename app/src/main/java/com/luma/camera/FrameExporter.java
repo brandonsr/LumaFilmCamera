@@ -33,7 +33,8 @@ final class FrameExporter {
               "frame",
               style.name(),
               source.uri().toString(),
-              source.metadata().capturedAt > 0 ? source.metadata().capturedAt : source.added());
+              source.metadata().capturedAt > 0 ? source.metadata().capturedAt : source.added(),
+              source.metadata().processing);
       String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date());
       String name =
           "LUMA_" + stamp + "_frame_" + style.name().toLowerCase(Locale.ROOT) + format.extension;

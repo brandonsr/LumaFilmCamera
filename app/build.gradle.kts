@@ -8,8 +8,8 @@ android {
         applicationId = "com.luma.camera"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.4.1"
+        versionCode = 10
+        versionName = "1.6.0"
         externalNativeBuild { cmake { arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON" } }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

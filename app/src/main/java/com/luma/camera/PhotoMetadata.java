@@ -5,10 +5,16 @@ import org.json.*;
 /** A recipe snapshot belongs to the photograph, even if the recipe is later renamed or deleted. */
 public final class PhotoMetadata {
   public final Recipe recipe;
-  public final String kind, frame, source;
+  public final String kind, frame, source, processing;
   public final long capturedAt;
 
   public PhotoMetadata(Recipe recipe, String kind, String frame, String source, long capturedAt) {
+    this(recipe, kind, frame, source, capturedAt, "");
+  }
+
+  public PhotoMetadata(
+      Recipe recipe, String kind, String frame, String source, long capturedAt, String processing) {
+    this.processing = processing;
     this.recipe = recipe;
     this.kind = kind;
     this.frame = frame;
@@ -27,6 +33,7 @@ public final class PhotoMetadata {
           .put("frame", frame)
           .put("source", source)
           .put("capturedAt", capturedAt)
+          .put("processing", processing)
           .toString();
     } catch (JSONException e) {
       throw new IllegalStateException(e);
@@ -45,7 +52,8 @@ public final class PhotoMetadata {
             json.optString("kind", "photo"),
             json.optString("frame"),
             json.optString("source"),
-            json.optLong("capturedAt"));
+            json.optLong("capturedAt"),
+            json.optString("processing"));
       if (json.has("id") && json.has("simulation"))
         return new PhotoMetadata(Recipe.fromJson(json), "photo", "", "", 0);
     } catch (JSONException ignored) {

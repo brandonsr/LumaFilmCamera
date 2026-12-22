@@ -3,12 +3,11 @@ package com.luma.camera;
 import android.app.*;
 import android.content.*;
 import android.graphics.Bitmap;
-import android.net.Uri;
 import android.os.*;
 import android.view.*;
 import android.webkit.*;
 import android.widget.*;
-import java.util.Set;
+import java.nio.charset.StandardCharsets;
 import org.json.*;
 
 /** Original publisher pages remain visible, with author attribution and their images. */
@@ -16,18 +15,12 @@ public final class RecipeBrowserActivity extends androidx.activity.ComponentActi
   private WebView web;
   private TextView status, importButton;
   private ProgressBar progress;
-  private static final Set<String> HOSTS =
-      new java.util.HashSet<>(
-          java.util.Arrays.asList(
-              "fujixweekly.com", "www.fujixweekly.com", "community.fujixweekly.com"));
+  private String readerScript;
+  private TextView sourceTitle;
+  private boolean pageFailed;
 
   private static boolean allowed(String url) {
-    try {
-      Uri u = Uri.parse(url);
-      return "https".equals(u.getScheme()) && HOSTS.contains(u.getHost());
-    } catch (Exception e) {
-      return false;
-    }
+    return RecipeSource.allowed(url);
   }
 
   @Override
@@ -59,8 +52,9 @@ public final class RecipeBrowserActivity extends androidx.activity.ComponentActi
     header.addView(
         Ui.iconButton(this, "back", "Volver", this::finish),
         new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
-    TextView title = Ui.text(this, "  FUJI X WEEKLY", 16, Ui.ACCENT);
-    Ui.weight(header, title);
+    sourceTitle =
+        Ui.text(this, "  " + RecipeSource.name(getIntent().getStringExtra("url")), 16, Ui.ACCENT);
+    Ui.weight(header, sourceTitle);
     root.addView(header, Ui.match(60, this));
     status = Ui.text(this, "", 12, Ui.MUTED);
     status.setVisibility(View.GONE);
@@ -89,6 +83,8 @@ public final class RecipeBrowserActivity extends androidx.activity.ComponentActi
         new WebViewClient() {
           @Override
           public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+            // Verification widgets and embedded media stay sandboxed in their frames.
+            if (!req.isForMainFrame()) return false;
             if (allowed(req.getUrl().toString())) return false;
             if (req.isForMainFrame() && "https".equals(req.getUrl().getScheme())) {
               try {
@@ -103,18 +99,34 @@ public final class RecipeBrowserActivity extends androidx.activity.ComponentActi
 
           @Override
           public void onPageStarted(WebView view, String url, Bitmap icon) {
+            pageFailed = false;
             importButton.setEnabled(false);
           }
 
           @Override
           public void onPageFinished(WebView view, String url) {
-            status.setVisibility(View.GONE);
-            importButton.setEnabled(allowed(url));
+            if (!pageFailed) status.setVisibility(View.GONE);
+            sourceTitle.setText("  " + RecipeSource.name(url));
+            importButton.setEnabled(allowed(url) && !pageFailed);
+          }
+
+          @Override
+          public void onReceivedHttpError(
+              WebView view, WebResourceRequest req, WebResourceResponse response) {
+            if (!req.isForMainFrame()) return;
+            pageFailed = true;
+            status.setVisibility(View.VISIBLE);
+            status.setText(
+                "La web respondió HTTP "
+                    + response.getStatusCode()
+                    + " · recarga o prueba otra receta");
+            importButton.setEnabled(false);
           }
 
           @Override
           public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError e) {
             if (req.isForMainFrame()) {
+              pageFailed = true;
               status.setVisibility(View.VISIBLE);
               status.setText("Sin conexión · toca recargar");
               importButton.setEnabled(false);
@@ -143,6 +155,14 @@ public final class RecipeBrowserActivity extends androidx.activity.ComponentActi
                         + " reproducen.")),
         new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
     setContentView(root);
+    try (java.io.InputStream script = getAssets().open("recipe-page.js")) {
+      readerScript =
+          new java.io.BufferedReader(new java.io.InputStreamReader(script, StandardCharsets.UTF_8))
+              .lines()
+              .collect(java.util.stream.Collectors.joining("\n"));
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException(e);
+    }
     String url = getIntent().getStringExtra("url");
     web.loadUrl(allowed(url == null ? "" : url) ? url : "https://fujixweekly.com/recipes/");
   }
@@ -152,23 +172,25 @@ public final class RecipeBrowserActivity extends androidx.activity.ComponentActi
     importButton.setEnabled(false);
     // Read DOM only on explicit tap. No JS bridge and no remote code injection.
     web.evaluateJavascript(
-        "(function(){let a=document.querySelector('article"
-            + " .entry-content')||document.querySelector('article')||document.body;let"
-            + " i=document.querySelector('meta[property=\"og:image\"]');let"
-            + " h=document.querySelector('h1');return"
-            + " JSON.stringify({title:h?h.innerText:document.title,text:a.innerText,image:i?i.content:'',url:location.href});})()",
+        readerScript,
         value -> {
           importButton.setEnabled(true);
           try {
             String decoded = (String) new JSONTokener(value).nextValue();
             JSONObject page = new JSONObject(decoded);
             if (!allowed(page.getString("url"))) throw new JSONException("Origen no permitido");
+            if (page.optBoolean("blocked")) {
+              status.setVisibility(View.VISIBLE);
+              status.setText("Completa la verificación de la web y vuelve a importar.");
+              return;
+            }
             String text = page.getString("text");
             if (!RecipeParser.isRecipe(text)) {
               new AlertDialog.Builder(this)
                   .setMessage(
-                      "Abre un artículo que muestre los valores Highlight y Shadow de una receta, y"
-                          + " vuelve a importar.")
+                      "Abre la ficha o el artículo completo de una receta y espera a que aparezcan"
+                          + " sus ajustes. Después vuelve a importar. Si la web pide una"
+                          + " verificación, complétala en la página.")
                   .setPositiveButton("Entendido", null)
                   .show();
               return;
@@ -187,8 +209,10 @@ public final class RecipeBrowserActivity extends androidx.activity.ComponentActi
 
   @Override
   protected void onDestroy() {
-    web.stopLoading();
-    web.destroy();
+    if (web != null) {
+      web.stopLoading();
+      web.destroy();
+    }
     super.onDestroy();
   }
 }

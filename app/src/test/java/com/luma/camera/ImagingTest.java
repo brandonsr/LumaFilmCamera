@@ -110,24 +110,25 @@ public class ImagingTest {
             "");
     assertEquals("Example", r.name);
     assertEquals("Classic Negative", r.simulation);
-    assertEquals(-1, r.highlights);
-    assertEquals(2, r.shadows);
+    assertEquals(-1, r.highlights, 0);
+    assertEquals(2, r.shadows, 0);
     assertEquals(4, r.color);
     assertEquals(6500, r.kelvin);
     assertEquals(2, r.red);
     assertEquals(-5, r.blue);
     assertEquals(.035f, r.grain, .00001);
     Recipe extreme =
-        RecipeParser.parse("Extreme", "Highlights: +99999\nShadows: -9999\nColor: 9999", "", "");
-    assertEquals(4, extreme.highlights);
-    assertEquals(-2, extreme.shadows);
+        RecipeParser.parse(
+            "Extreme", "Classic Chrome\nHighlights: +99999\nShadows: -9999\nColor: 9999", "", "");
+    assertEquals(4, extreme.highlights, 0);
+    assertEquals(-2, extreme.shadows, 0);
     assertEquals(4, extreme.color);
   }
 
   @Test
   public void parserRejectsIndexPagesAndAcceptsRecipePages() {
     assertFalse(RecipeParser.isRecipe("Film Simulation Recipes\nChoose your sensor"));
-    assertTrue(RecipeParser.isRecipe("Highlight: -2\nShadow: +1"));
+    assertTrue(RecipeParser.isRecipe("Classic Chrome\nHighlight: -2\nShadow: +1"));
   }
 
   @Test

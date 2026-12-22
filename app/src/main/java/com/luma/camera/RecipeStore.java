@@ -69,6 +69,14 @@ public final class RecipeStore {
     prefs.edit().putString("photoFormat", format.name()).apply();
   }
 
+  public boolean hdr() {
+    return prefs.getBoolean("hdr", true);
+  }
+
+  public void hdr(boolean enabled) {
+    prefs.edit().putBoolean("hdr", enabled).apply();
+  }
+
   public boolean keepOriginal() {
     return prefs.getBoolean("keepOriginal", true);
   }

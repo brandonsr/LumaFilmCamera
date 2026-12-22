@@ -57,6 +57,11 @@ public final class CameraEngine {
 
     void captured(File jpeg, Lens lens);
 
+    default void captured(HdrCapture capture, Lens lens) {
+      captured(capture.reference(), lens);
+      for (int i = 1; i < capture.frames().size(); i++) capture.frames().get(i).file().delete();
+    }
+
     default void exposureInfo(String message) {}
 
     default void cameraResult(Lens lens, String activePhysicalId, Set<String> physicalResults) {}
@@ -79,13 +84,16 @@ public final class CameraEngine {
   private Lens selected;
   private int generation, ev;
   private boolean busy, torch;
+  private final SceneMeter highlightGuard = new SceneMeter();
   private CaptureRequest.Builder repeating;
   private CameraCaptureSession.CaptureCallback previewCallback;
   private CameraExposure exposureControl;
   private IsoSetting recipeIso = IsoSetting.auto();
   private Runnable timeout;
   private NativePortrait portraitSession;
-  private boolean portrait;
+  private boolean portrait, hdrEnabled;
+  private volatile boolean hdrAvailable;
+  private HdrBurst burst;
   private ImageReader logicalAnchor;
   private boolean needsLogicalAnchor;
   private List<CaptureRequest.Key<?>> physicalRequestKeys = Collections.emptyList();
@@ -230,8 +238,19 @@ public final class CameraEngine {
                       lens,
                       physicalRequestKeys,
                       handler,
-                      text -> main.post(() -> listener.exposureInfo(text)));
+                      text -> {
+                        String details =
+                            text
+                                + (highlightBias() < 0
+                                    ? String.format(
+                                        Locale.US,
+                                        " · protección de luces %.1f EV",
+                                        highlightBias())
+                                    : "");
+                        main.post(() -> listener.exposureInfo(details));
+                      });
               exposureControl.recipe(recipeIso);
+              hdrAvailable = exposureControl.supportsHdr();
             }
             openDevice(token);
           } catch (CameraAccessException | SecurityException | IllegalArgumentException e) {
@@ -319,6 +338,7 @@ public final class CameraEngine {
     }
     CameraDevice owner = device;
     int epoch = ++previewEpoch;
+    exposureControl.resetMetering();
     try {
       if (session != null) {
         session.close();
@@ -380,6 +400,16 @@ public final class CameraEngine {
                           TotalCaptureResult result) {
                         if (token != generation || epoch != previewEpoch) return;
                         exposureControl.observe(result);
+                        if (!busy && exposureControl.updateFace(repeating)) {
+                          try {
+                            configure(repeating, false);
+                            s.setRepeatingRequest(repeating.build(), this, handler);
+                          } catch (CameraAccessException
+                              | IllegalArgumentException
+                              | IllegalStateException e) {
+                            android.util.Log.w("LumaHDR", "Face regions unavailable", e);
+                          }
+                        }
                         if (delivered) return;
                         delivered = true;
                         dispatchResult(readyLens, result);
@@ -470,7 +500,7 @@ public final class CameraEngine {
       physicalControl(
           b,
           CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,
-          range.clamp(Math.round(ev / step.floatValue())));
+          range.clamp(Math.round((ev + highlightBias()) / step.floatValue())));
     if (Boolean.TRUE.equals(c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)))
       physicalControl(
           b,
@@ -480,6 +510,12 @@ public final class CameraEngine {
       exposureControl.preview(b);
       if (still) exposureControl.still(b);
     }
+    qualityControl(
+        b,
+        c,
+        CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION,
+        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
     // Avoid the ISP sharpener's bright/dark halos. Prefer real sensor detail to edge overshoot.
     qualityControl(
         b,
@@ -538,6 +574,26 @@ public final class CameraEngine {
     handler.post(
         () -> {
           ev = value;
+          highlightGuard.reset();
+          refresh();
+        });
+  }
+
+  private float highlightBias() {
+    // Let face AE expose the subject. The short HDR frame handles the bright background.
+    return hdrEnabled && exposureControl != null && exposureControl.hasFace()
+        ? Math.max(-1 / 3f, highlightGuard.ev())
+        : highlightGuard.ev();
+  }
+
+  public boolean hdrAvailable() {
+    return hdrAvailable;
+  }
+
+  public void hdr(boolean enabled) {
+    handler.post(
+        () -> {
+          hdrEnabled = enabled;
           refresh();
         });
   }
@@ -561,6 +617,18 @@ public final class CameraEngine {
     }
   }
 
+  public void meter(SceneMeter.Stats stats, long timestamp) {
+    handler.post(
+        () -> {
+          if (portrait
+              || busy
+              || session == null
+              || exposureControl == null
+              || !exposureControl.matchesFrame(timestamp)) return;
+          if (highlightGuard.update(stats, SystemClock.elapsedRealtime(), ev)) refresh();
+        });
+  }
+
   public void capture(int displayRotation) {
     handler.post(
         () -> {
@@ -578,6 +646,10 @@ public final class CameraEngine {
           timeout =
               () -> {
                 if (token == generation && busy) {
+                  if (burst != null) {
+                    burst.finish("Tiempo de HDR agotado; se conservó la toma de referencia.");
+                    return;
+                  }
                   busy = false;
                   releaseReader();
                   report(
@@ -592,9 +664,144 @@ public final class CameraEngine {
               repeating,
               previewCallback,
               () -> {
-                if (token == generation && busy) still(token, displayRotation);
-              });
+                if (token == generation && busy) {
+                  if (hdrEnabled && !torch && exposureControl.supportsHdr()) {
+                    exposureControl.optimizeHdrReference();
+                    stillHdr(token, displayRotation);
+                  } else still(token, displayRotation);
+                }
+              },
+              () -> failCapture(token, "La luz o el enfoque siguen cambiando. Vuelve a disparar."));
         });
+  }
+
+  private void stillHdr(int token, int displayRotation) {
+    if (token != generation || device == null) return;
+    try {
+      if (session != null) {
+        session.stopRepeating();
+        session.close();
+        session = null;
+      }
+      Lens shotLens = selected;
+      Size size = selected.photoSize();
+      // Images are copied to disk and closed immediately; never hold three full decoded bitmaps.
+      reader = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.JPEG, 2);
+      HdrBurst collector =
+          new HdrBurst(
+              context.getCacheDir(),
+              selected.physicalId(),
+              handler,
+              capture -> {
+                burst = null;
+                if (token != generation) {
+                  if (capture != null) capture.delete();
+                  return;
+                }
+                if (timeout != null) handler.removeCallbacks(timeout);
+                busy = false;
+                releaseReader();
+                if (capture == null)
+                  report(
+                      "El lente no entregó la referencia HDR. Vuelve a disparar o desactiva HDR.");
+                else main.post(() -> listener.captured(capture, shotLens));
+                restorePreview(token);
+              },
+              result -> {
+                if (token == generation) {
+                  dispatchResult(shotLens, result);
+                  main.post(() -> listener.captureResult(shotLens, result));
+                }
+              });
+      burst = collector;
+      reader.setOnImageAvailableListener(
+          r -> {
+            try (android.media.Image image = r.acquireNextImage()) {
+              if (image != null && token == generation && burst == collector)
+                collector.image(image);
+            } catch (Exception e) {
+              collector.finish("No se completó la ráfaga HDR: " + e.getMessage());
+            }
+          },
+          handler);
+      OutputConfiguration output = new OutputConfiguration(reader.getSurface());
+      if (Build.VERSION.SDK_INT >= 33) output.setMirrorMode(OutputConfiguration.MIRROR_MODE_NONE);
+      if (selected.physicalId() != null) output.setPhysicalCameraId(selected.physicalId());
+      if (Build.VERSION.SDK_INT >= 31 && selected.maximumSensorMode())
+        output.addSensorPixelModeUsed(CaptureRequest.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION);
+      createSession(
+          Collections.singletonList(output),
+          new CameraCaptureSession.StateCallback() {
+            @Override
+            public void onConfigured(CameraCaptureSession s) {
+              if (token != generation || device == null || burst != collector || reader == null) {
+                s.close();
+                return;
+              }
+              session = s;
+              try {
+                List<CaptureRequest> requests = new ArrayList<>();
+                Integer sensor = characteristics().get(CameraCharacteristics.SENSOR_ORIENTATION);
+                for (int i = 0; i < 3; i++) {
+                  CaptureRequest.Builder shot = request(CameraDevice.TEMPLATE_STILL_CAPTURE);
+                  shot.addTarget(reader.getSurface());
+                  addAnchorTarget(shot);
+                  configure(shot, true);
+                  exposureControl.bracket(shot, i);
+                  // Fusion supplies shadow noise reduction; avoid an aggressive per-frame texture
+                  // blur.
+                  qualityControl(
+                      shot,
+                      characteristics(),
+                      CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES,
+                      CaptureRequest.NOISE_REDUCTION_MODE,
+                      CaptureRequest.NOISE_REDUCTION_MODE_FAST);
+                  qualityControl(
+                      shot,
+                      characteristics(),
+                      CameraCharacteristics.HOT_PIXEL_AVAILABLE_HOT_PIXEL_MODES,
+                      CaptureRequest.HOT_PIXEL_MODE,
+                      CaptureRequest.HOT_PIXEL_MODE_HIGH_QUALITY);
+                  shot.setTag(i);
+                  shot.set(
+                      CaptureRequest.JPEG_ORIENTATION,
+                      CameraOrientation.jpegRotation(
+                          sensor == null ? 0 : sensor, displayRotation, shotLens.front()));
+                  if (Build.VERSION.SDK_INT >= 31 && selected.maximumSensorMode())
+                    shot.set(
+                        CaptureRequest.SENSOR_PIXEL_MODE,
+                        CaptureRequest.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION);
+                  requests.add(shot.build());
+                }
+                s.captureBurst(requests, collector, handler);
+              } catch (CameraAccessException | IllegalArgumentException | IllegalStateException e) {
+                if (!retryHdr(token, displayRotation))
+                  collector.finish("HDR no disponible: " + e.getMessage());
+              }
+            }
+
+            @Override
+            public void onConfigureFailed(CameraCaptureSession s) {
+              s.close();
+              if (token == generation && burst == collector && !retryHdr(token, displayRotation))
+                collector.finish("El lente no admite HDR a resolución máxima.");
+            }
+          });
+    } catch (CameraAccessException | IllegalArgumentException | IllegalStateException e) {
+      if (!retryHdr(token, displayRotation)) failCapture(token, e.getMessage());
+    }
+  }
+
+  private boolean retryHdr(int token, int rotation) {
+    if (token != generation || selected.physicalId() == null || needsLogicalAnchor) return false;
+    needsLogicalAnchor = true;
+    if (burst != null) {
+      burst.cancel();
+      burst = null;
+    }
+    releaseReader();
+    stillHdr(token, rotation);
+    return true;
   }
 
   private void still(int token, int displayRotation) {
@@ -729,6 +936,10 @@ public final class CameraEngine {
     if (token != generation) return;
     if (timeout != null) handler.removeCallbacks(timeout);
     busy = false;
+    if (burst != null) {
+      burst.cancel();
+      burst = null;
+    }
     releaseReader();
     report("Captura: " + message);
     restorePreview(token);
@@ -747,7 +958,13 @@ public final class CameraEngine {
 
   private void closeInternal() {
     generation++;
+    if (burst != null) {
+      burst.cancel();
+      burst = null;
+    }
     previewEpoch++;
+    highlightGuard.reset();
+    hdrAvailable = false;
     if (closingForPreview != null) {
       closingForPreview.close();
       closingForPreview = null;

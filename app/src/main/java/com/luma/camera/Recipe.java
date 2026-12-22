@@ -7,7 +7,8 @@ import org.json.JSONObject;
 /** User editable, device-independent interpretation of a film recipe. */
 public final class Recipe {
   public String id, name, simulation, description, sourceUrl = "", imageUrl = "", sourceText = "";
-  public int color, highlights, shadows, red, blue, kelvin = 5500;
+  public int color, red, blue, kelvin = 5500;
+  public float highlights, shadows;
   public float grain, fade;
   public IsoSetting iso = IsoSetting.auto();
 
@@ -60,13 +61,13 @@ public final class Recipe {
     r.iso =
         j.has("iso") ? IsoSetting.parse(j.optString("iso")) : RecipeParser.isoSetting(r.sourceText);
     r.color = clamp(j.optInt("color"), -4, 4);
-    r.highlights = clamp(j.optInt("highlights"), -2, 4);
-    r.shadows = clamp(j.optInt("shadows"), -2, 4);
+    r.highlights = (float) Math.max(-2, Math.min(4, j.optDouble("highlights", 0)));
+    r.shadows = (float) Math.max(-2, Math.min(4, j.optDouble("shadows", 0)));
     r.red = clamp(j.optInt("red"), -9, 9);
     r.blue = clamp(j.optInt("blue"), -9, 9);
     r.kelvin = clamp(j.optInt("kelvin", 5500), 2500, 10000);
-    r.grain = Math.max(0, Math.min(.12f, (float) j.optDouble("grain")));
-    r.fade = Math.max(0, Math.min(.2f, (float) j.optDouble("fade")));
+    r.grain = Math.max(0, Math.min(.12f, (float) j.optDouble("grain", 0)));
+    r.fade = Math.max(0, Math.min(.2f, (float) j.optDouble("fade", 0)));
     return r;
   }
 
